@@ -1,0 +1,3216 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PC Builder 3D: Ultra Studio - 실사 3D PC 조립 & 튜닝 시뮬레이터</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/environments/RoomEnvironment.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/CopyShader.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/LuminosityHighPassShader.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/SSAOShader.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/math/SimplexNoise.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/EffectComposer.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/RenderPass.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/ShaderPass.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/UnrealBloomPass.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/SSAOPass.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+
+  <style>
+    * {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Malgun Gothic", sans-serif;
+      box-sizing: border-box;
+      user-select: none;
+    }
+    body, html {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #050811;
+      color: #f8fafc;
+    }
+    ::-webkit-scrollbar { width: 5px; height: 5px; }
+    ::-webkit-scrollbar-track { background: rgba(15, 23, 42, 0.6); }
+    ::-webkit-scrollbar-thumb { background: rgba(99, 102, 241, 0.55); border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: rgba(56, 189, 248, 0.85); }
+
+    .glass-panel {
+      background: rgba(11, 17, 30, 0.88);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(51, 65, 85, 0.65);
+    }
+
+    @keyframes toastSlide {
+      from { opacity: 0; transform: translate(-50%, -12px); }
+      to { opacity: 1; transform: translate(-50%, 0); }
+    }
+    .toast-anim { animation: toastSlide 0.22s ease-out forwards; }
+
+    .port-badge {
+      position: fixed;
+      pointer-events: none;
+      transform: translate(-50%, -135%);
+      z-index: 25;
+      white-space: nowrap;
+    }
+  </style>
+</head>
+<body class="flex flex-col h-screen w-screen overflow-hidden">
+
+  <!-- TOP HEADER -->
+  <header id="mainHeader" class="h-14 glass-panel border-b border-slate-700/80 px-3 sm:px-4 flex items-center justify-between gap-2 z-30 shrink-0">
+    <!-- Brand -->
+    <div class="flex items-center gap-2 shrink-0">
+      <div class="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-gradient-to-br from-cyan-500 to-indigo-600 flex items-center justify-center shadow-lg shadow-cyan-500/20">
+        <svg class="w-4 h-4 sm:w-5 sm:h-5 text-white" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+          <rect x="4" y="4" width="16" height="16" rx="2" />
+          <rect x="9" y="9" width="6" height="6" rx="1" />
+          <path d="M9 1v3M15 1v3M9 20v3M15 20v3M20 9h3M20 14h3M1 9h3M1 14h3" />
+        </svg>
+      </div>
+      <div>
+        <h1 class="text-xs sm:text-sm font-extrabold tracking-tight text-white leading-tight">
+          PC BUILDER 3D <span class="text-[11px] font-bold text-cyan-400">ULTRA</span>
+        </h1>
+        <p class="text-[10px] text-slate-400 hidden xl:block">실사 PBR · 모델별 정밀 3D · 배선 튜닝</p>
+      </div>
+    </div>
+
+    <!-- Game Mode Switcher (Quest Mode vs Free Build Sandbox) -->
+    <div class="flex items-center bg-slate-900/95 p-1 rounded-xl border border-slate-700/80 shrink-0">
+      <button id="modeQuestBtn" class="px-2.5 py-1 rounded-lg text-[11px] font-extrabold bg-indigo-600 text-white shadow transition">
+        📋 의뢰 퀘스트
+      </button>
+      <button id="modeFreeBtn" class="px-2.5 py-1 rounded-lg text-[11px] font-bold text-slate-400 hover:text-white transition">
+        🛠️ 자유 조립
+      </button>
+    </div>
+
+    <!-- Active Quest Banner (Hidden in Free Build Mode) -->
+    <button id="openQuestModalBtn" class="flex items-center gap-2 bg-slate-800/95 hover:bg-slate-700/90 border border-indigo-500/50 rounded-xl px-2.5 py-1 transition cursor-pointer min-w-0">
+      <span class="w-2 h-2 rounded-full bg-emerald-400 animate-ping shrink-0"></span>
+      <div class="text-left min-w-0">
+        <div class="text-[9px] text-indigo-300 font-bold leading-none">현재 의뢰</div>
+        <div id="headerQuestTitle" class="text-[11px] font-extrabold text-white truncate max-w-[110px] sm:max-w-[200px] mt-0.5">
+          1. 레트로 DDR3 클래식 사무용 PC
+        </div>
+      </div>
+      <span class="text-[10px] bg-indigo-600/50 text-indigo-100 px-1.5 py-0.5 rounded-md border border-indigo-400/30 font-semibold shrink-0">변경</span>
+    </button>
+
+    <!-- Free Mode Banner (Visible in Free Build Mode) -->
+    <div id="freeModeBanner" class="hidden items-center gap-2 bg-cyan-950/70 border border-cyan-500/40 rounded-xl px-3 py-1.5 text-[11px] font-bold text-cyan-200">
+      <span>♾️ 무제한 예산 샌드박스 · 원하는 모든 드림 PC를 자유롭게 조립하세요</span>
+    </div>
+
+    <!-- Graphics Quality Selector + Wallet + Reset -->
+    <div class="flex items-center gap-2 shrink-0">
+      <!-- Graphics Quality Selector -->
+      <div class="flex items-center bg-slate-900/95 p-1 rounded-xl border border-slate-700/80" title="그래픽 품질 설정">
+        <span class="text-[10px] text-slate-400 px-1.5 hidden md:inline font-bold">그래픽:</span>
+        <button data-gfx="medium" class="gfx-btn px-2 py-0.5 rounded-lg text-[10px] font-bold text-slate-400 hover:text-white transition">보통</button>
+        <button data-gfx="high" class="gfx-btn px-2 py-0.5 rounded-lg text-[10px] font-bold text-slate-400 hover:text-white transition">높음</button>
+        <button data-gfx="ultra" class="gfx-btn px-2 py-0.5 rounded-lg text-[10px] font-extrabold bg-cyan-600 text-white shadow transition">울트라 실사</button>
+      </div>
+
+      <div id="walletPill" class="hidden lg:flex items-center gap-2 bg-slate-900/95 px-2.5 py-1.5 rounded-xl border border-slate-700/80">
+        <span class="text-xs font-extrabold text-amber-300">🪙 <span id="playerGold">3,000</span> G</span>
+        <span class="text-slate-600">|</span>
+        <span class="text-xs font-bold text-cyan-300">LV.<span id="playerLevel">1</span></span>
+      </div>
+
+      <button id="resetAllBtn" class="px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-rose-950/80 text-slate-300 hover:text-rose-200 border border-slate-700 hover:border-rose-600/60 transition text-[11px] font-bold">
+        🔄 초기화
+      </button>
+    </div>
+  </header>
+
+  <!-- MAIN WORKSPACE -->
+  <div class="flex-1 flex flex-col lg:flex-row overflow-hidden relative">
+
+    <!-- LEFT PANEL: PARTS CATALOG, CABLE ROUTING & FAN CONTROLS -->
+    <aside id="leftSidebar" class="w-full lg:w-[390px] xl:w-[420px] h-[46%] lg:h-full glass-panel border-b lg:border-b-0 lg:border-r border-slate-700/80 flex flex-col z-20 shrink-0 order-2 lg:order-1 transition-all duration-300">
+      <div class="p-2.5 border-b border-slate-700/80 space-y-2">
+        <div class="flex gap-1.5">
+          <div class="relative flex-1">
+            <input id="partSearchInput" type="text" placeholder="모델명, 제조사(ROG, Noctua, Fractal), DDR3/4/5 검색..."
+              class="w-full bg-slate-900 text-xs text-white placeholder-slate-400 rounded-xl pl-8 pr-3 py-2 border border-slate-700 focus:outline-none focus:border-cyan-400 transition" />
+            <svg class="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <circle cx="11" cy="11" r="8" /><path d="m21 21-4.3-4.3" />
+            </svg>
+          </div>
+          <span id="filteredCountBadge" class="px-2.5 py-2 rounded-xl bg-slate-900 border border-slate-700 text-[11px] font-bold text-cyan-300 shrink-0">
+            0종
+          </span>
+        </div>
+
+        <!-- Main Categories -->
+        <div id="categoryTabs" class="flex gap-1 overflow-x-auto pb-1"></div>
+
+        <!-- Dynamic Sub-Series Filter Pills -->
+        <div id="subFilterRow" class="hidden flex gap-1 overflow-x-auto pt-0.5 pb-1 border-t border-slate-800"></div>
+
+        <!-- Cable Management & Sleeve Styling Controls (Visible when 'cable' category is active) -->
+        <div id="cableManagementControls" class="hidden bg-slate-900/95 p-2.5 rounded-xl border border-indigo-500/40 space-y-2">
+          <div class="flex items-center justify-between">
+            <span class="text-[11px] font-extrabold text-indigo-300">🪢 슬리빙 케이블 색상 & 배선 정리</span>
+            <span id="cableTidyBonusBadge" class="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 font-bold">기본 곡선 배선</span>
+          </div>
+
+          <!-- Sleeve Color Swatches -->
+          <div class="flex items-center gap-1.5">
+            <span class="text-[10px] text-slate-400 shrink-0">슬리빙 테마:</span>
+            <div id="sleeveThemeButtons" class="flex gap-1 flex-wrap">
+              <button data-sleeve="default" class="sleeve-btn px-2 py-0.5 rounded-md text-[10px] font-bold bg-cyan-600 text-white border border-cyan-400">순정 컬러</button>
+              <button data-sleeve="black" class="sleeve-btn px-2 py-0.5 rounded-md text-[10px] font-bold bg-slate-800 text-slate-300 border border-slate-600">올블랙</button>
+              <button data-sleeve="white" class="sleeve-btn px-2 py-0.5 rounded-md text-[10px] font-bold bg-slate-800 text-slate-300 border border-slate-600">스노우 화이트</button>
+              <button data-sleeve="redblack" class="sleeve-btn px-2 py-0.5 rounded-md text-[10px] font-bold bg-slate-800 text-slate-300 border border-slate-600">블랙/레드</button>
+              <button data-sleeve="gold" class="sleeve-btn px-2 py-0.5 rounded-md text-[10px] font-bold bg-slate-800 text-slate-300 border border-slate-600">골드 에디션</button>
+              <button data-sleeve="rgb" class="sleeve-btn px-2 py-0.5 rounded-md text-[10px] font-bold bg-slate-800 text-slate-300 border border-slate-600">🌈 RGB 스트리머</button>
+            </div>
+          </div>
+
+          <!-- Tidy Routing & Cable Comb Button -->
+          <div class="flex gap-1.5">
+            <button id="toggleTidyRoutingBtn" class="flex-1 py-1.5 px-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-600 text-[10px] font-extrabold transition">
+              📐 90도 트레이 직각 정리: OFF
+            </button>
+            <button id="toggleCableCombsBtn" class="flex-1 py-1.5 px-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-600 text-[10px] font-extrabold transition">
+              ✨ 케이블 빗(Comb): OFF
+            </button>
+          </div>
+        </div>
+
+        <!-- Fan Airflow Direction Controls (Visible when 'fan' category is active) -->
+        <div id="fanDirectionControls" class="hidden bg-slate-900/95 p-2 rounded-xl border border-cyan-500/40 flex items-center justify-between gap-2">
+          <span class="text-[11px] font-bold text-slate-300">장착 풍향 설정:</span>
+          <div class="flex gap-1.5">
+            <button id="dirIntakeBtn" class="px-2.5 py-1 rounded-lg text-[11px] font-extrabold bg-cyan-600 text-white border border-cyan-400 transition">
+              ❄️ 흡기 (Intake · 유입)
+            </button>
+            <button id="dirExhaustBtn" class="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-slate-800 text-slate-300 border border-slate-600 transition">
+              🔥 배기 (Exhaust · 배출)
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Parts List -->
+      <div id="partsListContainer" class="flex-1 overflow-y-auto p-2.5 space-y-2"></div>
+
+      <!-- Active Selection Helper Bar -->
+      <div class="p-2.5 bg-slate-900/95 border-t border-slate-700/80 text-xs flex items-center justify-between gap-2">
+        <div id="selectionHintText" class="text-slate-300 truncate text-[11px]">
+          부품을 선택하면 해당 장착 히트박스만 3D 화면에 표시됩니다.
+        </div>
+        <button id="cancelSelectionBtn" class="hidden px-2.5 py-1 rounded-lg bg-rose-600/80 hover:bg-rose-500 text-white text-[11px] font-bold shrink-0">
+          선택 취소
+        </button>
+      </div>
+    </aside>
+
+    <!-- CENTER 3D STUDIO VIEWPORT -->
+    <main class="flex-1 relative h-[54%] lg:h-full bg-slate-950 overflow-hidden order-1 lg:order-2">
+      <div id="canvasContainer" class="w-full h-full cursor-grab active:cursor-grabbing"></div>
+
+      <!-- Floating 3D Target Label & Cable Port Badges -->
+      <div id="floatingLabelsLayer" class="pointer-events-none fixed inset-0 z-20 overflow-hidden"></div>
+
+      <!-- Toast Notifications -->
+      <div id="toastContainer" class="absolute top-14 left-1/2 -translate-x-1/2 z-40 pointer-events-none flex flex-col items-center gap-1.5 w-[92%] max-w-lg"></div>
+
+      <!-- Hover Tooltip -->
+      <div id="hoverTooltip" class="hidden fixed pointer-events-none z-30 bg-slate-900/95 border border-cyan-400/60 text-white px-3 py-1.5 rounded-xl shadow-2xl text-xs">
+        <div id="tooltipTitle" class="font-extrabold text-cyan-300">슬롯</div>
+        <div id="tooltipSub" class="text-[11px] text-slate-200 mt-0.5">안내</div>
+      </div>
+
+      <!-- Top Viewport Controls: Camera Presets, Cinematic View, Boot -->
+      <div id="viewportTopToolbar" class="absolute top-3 left-3 right-3 flex flex-wrap items-center justify-between gap-2 z-20 pointer-events-none">
+        <div class="flex flex-wrap gap-1.5 pointer-events-auto">
+          <button data-cam="default" class="cam-preset-btn px-2.5 py-1.5 rounded-xl glass-panel hover:bg-slate-800 text-[11px] font-bold text-slate-200 transition">
+            🎥 전체 뷰
+          </button>
+          <button data-cam="board" class="cam-preset-btn px-2.5 py-1.5 rounded-xl glass-panel hover:bg-slate-800 text-[11px] font-bold text-slate-200 transition">
+            🔍 보드/CPU/RAM
+          </button>
+          <button data-cam="wiring" class="cam-preset-btn px-2.5 py-1.5 rounded-xl glass-panel hover:bg-slate-800 text-[11px] font-bold text-slate-200 transition">
+            🔌 파워/배선
+          </button>
+          <button data-cam="fans" class="cam-preset-btn px-2.5 py-1.5 rounded-xl glass-panel hover:bg-slate-800 text-[11px] font-bold text-slate-200 transition">
+            🌀 케이스 팬
+          </button>
+          <button id="toggleCaseGhostBtn" class="hidden px-2.5 py-1.5 rounded-xl glass-panel hover:bg-slate-800 text-[11px] font-bold text-cyan-300 border-cyan-500/40 transition">
+            👁️ 케이스 투시: OFF
+          </button>
+        </div>
+
+        <div class="flex items-center gap-1.5 pointer-events-auto">
+          <button id="startCinematicBtn" class="px-3 py-1.5 rounded-xl bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 text-white text-xs font-extrabold shadow-lg shadow-indigo-600/30 transition flex items-center gap-1">
+            <span>🎬 시네마틱 뷰</span>
+          </button>
+          <button id="togglePowerBtn" class="px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold shadow-lg shadow-emerald-600/30 transition flex items-center gap-1.5">
+            <span>⚡ 전원 부팅 & 벤치마크</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- CINEMATIC SHOWCASE OVERLAY (Visible only during Cinematic Tour) -->
+      <div id="cinematicOverlay" class="hidden absolute inset-0 pointer-events-none z-40 flex flex-col justify-between p-5">
+        <div class="flex items-center justify-between">
+          <div class="glass-panel px-4 py-2 rounded-2xl border border-cyan-400/50 flex items-center gap-3">
+            <span class="w-2.5 h-2.5 rounded-full bg-rose-500 animate-ping"></span>
+            <div>
+              <div class="text-[10px] font-bold tracking-widest uppercase text-cyan-300">ULTRA STUDIO CINEMATIC SHOWCASE</div>
+              <div id="cinematicShotTitle" class="text-sm font-extrabold text-white">SHOT 01 · 전체 시스템 히어로 앵글</div>
+            </div>
+          </div>
+
+          <button id="exitCinematicBtn" class="pointer-events-auto px-4 py-2 rounded-2xl bg-slate-900/90 hover:bg-rose-600 text-white border border-slate-600 hover:border-rose-400 text-xs font-extrabold shadow-2xl transition">
+            ✖ 시네마틱 종료
+          </button>
+        </div>
+
+        <div class="flex justify-center">
+          <div id="cinematicSpecsBar" class="glass-panel px-5 py-2.5 rounded-2xl border border-slate-700/80 text-xs text-slate-200 font-semibold flex flex-wrap gap-4 shadow-2xl">
+            <span>CPU: 미장착</span>
+            <span>GPU: 미장착</span>
+            <span>RAM: 0GB</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Assembly Stage Indicator Pill (Bottom Left) -->
+      <div id="bottomStagePill" class="absolute bottom-3 left-3 glass-panel px-3 py-1.5 rounded-xl text-[11px] text-slate-300 flex items-center gap-2.5 z-20">
+        <span id="stageBadge" class="px-2 py-0.5 rounded-md bg-cyan-500/20 text-cyan-300 font-bold border border-cyan-500/40">
+          1단계: 오픈 테스트 벤치 조립 중
+        </span>
+        <span id="gfxActiveBadge" class="text-[10px] font-bold text-indigo-300">SSAO + BLOOM + PBR</span>
+      </div>
+    </main>
+
+    <!-- RIGHT PANEL: REAL-TIME DIAGNOSTICS, RAM SLOTS, AIRFLOW & CHECKLIST -->
+    <aside id="rightSidebar" class="hidden xl:flex w-[345px] h-full glass-panel border-l border-slate-700/80 flex-col z-20 shrink-0 order-3 overflow-y-auto p-3.5 space-y-3 transition-all duration-300">
+      <div class="flex items-center justify-between">
+        <h2 class="text-xs font-extrabold uppercase tracking-wider text-slate-400">실시간 호환률 & 최적화 분석</h2>
+        <span id="powerStatusBadge" class="px-2 py-0.5 rounded-full text-[10px] bg-slate-800 text-slate-400 border border-slate-700 font-bold">전원 OFF</span>
+      </div>
+
+      <!-- Compatibility & Optimization Bars -->
+      <div class="grid grid-cols-2 gap-2">
+        <div class="bg-slate-900/95 p-2.5 rounded-xl border border-slate-700/80">
+          <div class="flex justify-between items-center mb-1">
+            <span class="text-[11px] font-semibold text-slate-300">호환률</span>
+            <span id="compatRateText" class="text-sm font-extrabold text-emerald-400">100%</span>
+          </div>
+          <div class="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden">
+            <div id="compatRateBar" class="h-full bg-emerald-400 transition-all duration-300" style="width: 100%"></div>
+          </div>
+        </div>
+
+        <div class="bg-slate-900/95 p-2.5 rounded-xl border border-slate-700/80">
+          <div class="flex justify-between items-center mb-1">
+            <span class="text-[11px] font-semibold text-slate-300">최적화율</span>
+            <span id="optRateText" class="text-sm font-extrabold text-indigo-400">0%</span>
+          </div>
+          <div class="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden">
+            <div id="optRateBar" class="h-full bg-indigo-400 transition-all duration-300" style="width: 0%"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Diagnostic Status Alert Box -->
+      <div id="diagMessageBox" class="bg-slate-900/90 p-2.5 rounded-xl border border-slate-700/70 text-[11px] text-slate-300 leading-relaxed">
+        오픈 벤치 위에 메인보드부터 장착을 시작하세요.
+      </div>
+
+      <!-- Budget, Wattage & Airflow Summary -->
+      <div class="grid grid-cols-3 gap-2 text-center">
+        <div class="bg-slate-900/90 p-2 rounded-xl border border-slate-700/70">
+          <div id="budgetTitleLabel" class="text-[10px] text-slate-400">견적 / 예산</div>
+          <div id="budgetUsageText" class="text-xs font-extrabold text-white mt-0.5">$0/$450</div>
+          <div id="budgetSubText" class="text-[9px] text-emerald-400">여유</div>
+        </div>
+        <div class="bg-slate-900/90 p-2 rounded-xl border border-slate-700/70">
+          <div class="text-[10px] text-slate-400">소비 / 파워</div>
+          <div id="wattageUsageText" class="text-xs font-extrabold text-white mt-0.5">0W/0W</div>
+          <div id="wattageSubText" class="text-[9px] text-slate-400">미장착</div>
+        </div>
+        <div class="bg-slate-900/90 p-2 rounded-xl border border-slate-700/70">
+          <div class="text-[10px] text-slate-400">쿨링 & 배선</div>
+          <div id="airflowUsageText" class="text-xs font-extrabold text-cyan-300 mt-0.5">흡0 / 배0</div>
+          <div id="airflowSubText" class="text-[9px] text-slate-400">기본 배선</div>
+        </div>
+      </div>
+
+      <!-- Benchmark Scores -->
+      <div class="bg-slate-900/90 p-2.5 rounded-xl border border-slate-700/70 space-y-2">
+        <div>
+          <div class="flex justify-between text-[11px] mb-0.5">
+            <span class="text-cyan-300 font-semibold">🎮 게이밍 벤치마크</span>
+            <span id="gamingScoreText" class="font-bold text-white">0 pts</span>
+          </div>
+          <div class="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden">
+            <div id="gamingScoreBar" class="h-full bg-cyan-400 transition-all duration-300" style="width: 0%"></div>
+          </div>
+        </div>
+        <div>
+          <div class="flex justify-between text-[11px] mb-0.5">
+            <span class="text-amber-300 font-semibold">🎬 작업/렌더링 벤치마크</span>
+            <span id="workScoreText" class="font-bold text-white">0 pts</span>
+          </div>
+          <div class="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden">
+            <div id="workScoreBar" class="h-full bg-amber-400 transition-all duration-300" style="width: 0%"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Installed Components, 4 RAM Slots & Fans List -->
+      <div class="bg-slate-900/90 p-2.5 rounded-xl border border-slate-700/70 flex-1 flex flex-col min-h-[200px]">
+        <div class="flex items-center justify-between mb-1.5">
+          <span class="text-xs font-bold text-slate-300">장착 현황 (클릭 시 개별 탈거)</span>
+          <span id="ramChannelBadge" class="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-400">RAM 0/4</span>
+        </div>
+        <div id="installedSummaryList" class="space-y-1 text-[11px] flex-1 overflow-y-auto pr-0.5"></div>
+      </div>
+    </aside>
+  </div>
+
+  <!-- MOBILE DIAGNOSTICS FLOATING BUTTON -->
+  <button id="mobileDiagBtn" class="xl:hidden fixed bottom-3 right-3 z-30 bg-indigo-600 hover:bg-indigo-500 text-white px-3 py-2 rounded-xl shadow-lg font-bold text-xs">
+    📊 진단 (<span id="mobileCompatBadge">100%</span>)
+  </button>
+
+  <!-- QUEST MODAL -->
+  <div id="questModal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="glass-panel rounded-2xl max-w-2xl w-full p-5 shadow-2xl border border-indigo-500/50 max-h-[88vh] flex flex-col">
+      <div class="flex items-center justify-between pb-3 border-b border-slate-700">
+        <div>
+          <h2 class="text-base sm:text-lg font-extrabold text-white">📋 고객 의뢰 퀘스트 목록</h2>
+          <p class="text-xs text-slate-400">세대별 호환성과 예산, 듀얼채널 램, 팬 풍압까지 맞춰 의뢰를 완수하세요.</p>
+        </div>
+        <button id="closeQuestModalBtn" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold">✕</button>
+      </div>
+      <div id="questListContainer" class="py-3 space-y-2.5 overflow-y-auto flex-1"></div>
+    </div>
+  </div>
+
+  <!-- BENCHMARK RESULT MODAL -->
+  <div id="resultModal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="glass-panel rounded-2xl max-w-md w-full p-6 shadow-2xl border border-cyan-500/50 text-center space-y-4">
+      <div id="resultBadgeIcon" class="w-16 h-16 mx-auto rounded-2xl bg-emerald-500/20 border border-emerald-400/50 flex items-center justify-center text-3xl">🏆</div>
+      <div>
+        <h3 id="resultModalTitle" class="text-xl font-extrabold text-white">벤치마크 완료!</h3>
+        <p id="resultModalSubtitle" class="text-xs text-slate-300 mt-1">시스템 검증 결과</p>
+      </div>
+      <div id="resultStatsBox" class="bg-slate-900/95 rounded-xl p-3.5 border border-slate-700 text-left space-y-1.5 text-xs"></div>
+      <div class="flex gap-2">
+        <button id="closeResultModalBtn" class="flex-1 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold text-xs">계속 튜닝하기</button>
+        <button id="launchCinematicFromResultBtn" class="flex-1 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs">🎬 시네마틱 감상</button>
+        <button id="nextQuestBtn" class="hidden flex-1 py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-cyan-600 text-white font-bold text-xs">다음 의뢰 →</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MOBILE DIAGNOSTICS MODAL -->
+  <div id="mobileDiagModal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 xl:hidden">
+    <div class="glass-panel rounded-2xl max-w-md w-full p-5 space-y-3 max-h-[85vh] overflow-y-auto">
+      <div class="flex justify-between items-center border-b border-slate-700 pb-2">
+        <h3 class="font-bold text-white text-sm">📊 실시간 진단 및 장착 현황</h3>
+        <button id="closeMobileDiagBtn" class="text-slate-400 hover:text-white px-2 py-1">✕</button>
+      </div>
+      <div id="mobileDiagContent" class="space-y-3 text-xs"></div>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * ============================================================================
+     * 1. MASTER HARDWARE DATABASE WITH MODEL-SPECIFIC VISUAL ARCHETYPES
+     * ============================================================================
+     */
+    const CATEGORIES = [
+      { id: 'motherboard', name: '메인보드', icon: '🟩', subs: ['전체', 'LGA1851', 'LGA1700', 'LGA1150', 'AM5', 'AM4', 'AM3+'] },
+      { id: 'cpu', name: 'CPU', icon: '🧠', subs: ['전체', 'Intel 15/14/13세대', 'Intel 레거시(DDR3)', 'AMD Ryzen 9000/7000', 'AMD Ryzen 5000', 'AMD FX(DDR3)'] },
+      { id: 'ram', name: '메모리(RAM)', icon: '📏', subs: ['전체', 'DDR5', 'DDR4', 'DDR3'] },
+      { id: 'gpu', name: '그래픽카드', icon: '🎮', subs: ['전체', 'RTX 50 시리즈', 'RTX 40 시리즈', 'RTX 30/20/GTX', 'RX 8000/7000', 'RX 6000/5000', 'Intel Arc'] },
+      { id: 'cooler', name: 'CPU 쿨러', icon: '❄️', subs: ['전체', '공랭(기본/싱글)', '공랭(듀얼타워)', '수랭(240/360 AIO)'] },
+      { id: 'storage', name: '저장장치', icon: '💾', subs: ['전체', 'NVMe M.2', 'SATA SSD / HDD'] },
+      { id: 'psu', name: '파워(PSU)', icon: '⚡', subs: ['전체', '1000W 이상', '750W~850W', '500W~650W'] },
+      { id: 'cable', name: '케이블 배선', icon: '🔌', subs: [] },
+      { id: 'case', name: '케이스(마감)', icon: '🖥️', subs: ['전체', '어항형(파노라마)', '원목/디자인 메쉬', '미들/미니타워'] },
+      { id: 'fan', name: '케이스 팬', icon: '🌀', subs: ['전체', 'ARGB 튜닝팬', '고풍량 쿨링팬'] }
+    ];
+
+    const PARTS_DB = [
+      // ==================== MOTHERBOARDS ====================
+      { id: 'mb_z890', category: 'motherboard', series: 'LGA1851', visualStyle: 'rog_black', name: 'ASUS ROG MAXIMUS Z890 HERO', socket: 'LGA1851', ramType: 'DDR5', formFactor: 'ATX', price: 540, tdp: 35, color: 0x0b0f19, accent: 0x38bdf8, desc: 'LGA1851 · DDR5 · Polymo RGB I/O 아머 & 풀커버 히트싱크' },
+      { id: 'mb_b860', category: 'motherboard', series: 'LGA1851', visualStyle: 'tuf_tactical', name: 'MSI MAG B860 TOMAHAWK WIFI', socket: 'LGA1851', ramType: 'DDR5', formFactor: 'ATX', price: 220, tdp: 25, color: 0x181c24, accent: 0x84cc16, desc: 'LGA1851 · DDR5 · 매트 블랙 & 라임 포인트 전원부 방열판' },
+      { id: 'mb_z790_d5', category: 'motherboard', series: 'LGA1700', visualStyle: 'rog_black', name: 'GIGABYTE Z790 AORUS ELITE AX (DDR5)', socket: 'LGA1700', ramType: 'DDR5', formFactor: 'ATX', price: 260, tdp: 28, color: 0x0f172a, accent: 0xf97316, desc: 'LGA1700 · DDR5 · 오렌지 포인트 대형 방열판 보드' },
+      { id: 'mb_b760_d4', category: 'motherboard', series: 'LGA1700', visualStyle: 'tuf_tactical', name: 'ASUS TUF GAMING B760M-PLUS D4', socket: 'LGA1700', ramType: 'DDR4', formFactor: 'mATX', price: 145, tdp: 20, color: 0x1e242b, accent: 0xeab308, desc: 'LGA1700 · DDR4 · TUF 옐로우 스트라이프 밀리터리 보드' },
+      { id: 'mb_h610_d4', category: 'motherboard', series: 'LGA1700', visualStyle: 'legacy_green', name: 'ASRock H610M-HVS/M.2 R2.0 (DDR4)', socket: 'LGA1700', ramType: 'DDR4', formFactor: 'mATX', price: 85, tdp: 15, color: 0x14532d, accent: 0x94a3b8, desc: 'LGA1700 · DDR4 · 실속형 노출 전원부 mATX 보드' },
+      { id: 'mb_z97_d3', category: 'motherboard', series: 'LGA1150', visualStyle: 'rog_black', name: 'ASUS Z97-PRO GAMER (DDR3 클래식)', socket: 'LGA1150', ramType: 'DDR3', formFactor: 'ATX', price: 75, tdp: 18, color: 0x18181b, accent: 0xdc2626, desc: 'LGA1150 · DDR3 · 레드/블랙 감성 하스웰 명품 보드' },
+      { id: 'mb_b85_d3', category: 'motherboard', series: 'LGA1150', visualStyle: 'legacy_blue', name: 'GIGABYTE GA-B85M-DS3H (DDR3)', socket: 'LGA1150', ramType: 'DDR3', formFactor: 'mATX', price: 50, tdp: 12, color: 0x1e3a8a, accent: 0x38bdf8, desc: 'LGA1150 · DDR3 · 클래식 블루 PCB 사무용 보드' },
+      { id: 'mb_x870e', category: 'motherboard', series: 'AM5', visualStyle: 'white_silver', name: 'ASUS ROG STRIX X870-A GAMING WIFI (White)', socket: 'AM5', ramType: 'DDR5', formFactor: 'ATX', price: 460, tdp: 32, color: 0xe2e8f0, accent: 0x38bdf8, desc: 'AM5 · DDR5 · 순백색 스노우 화이트 PCB & 실버 아머' },
+      { id: 'mb_b650', category: 'motherboard', series: 'AM5', visualStyle: 'white_silver', name: 'ASRock B650M Pro RS WiFi', socket: 'AM5', ramType: 'DDR5', formFactor: 'mATX', price: 155, tdp: 20, color: 0x1e293b, accent: 0xf1f5f9, desc: 'AM5 · DDR5 · 실버 알루미늄 방열판 mATX 보드' },
+      { id: 'mb_b550', category: 'motherboard', series: 'AM4', visualStyle: 'rog_black', name: 'ASUS ROG STRIX B550-F GAMING', socket: 'AM4', ramType: 'DDR4', formFactor: 'ATX', price: 150, tdp: 20, color: 0x111827, accent: 0xf43f5e, desc: 'AM4 · DDR4 · 사이버 핑크/레드 포인트 게이밍 보드' },
+      { id: 'mb_a520', category: 'motherboard', series: 'AM4', visualStyle: 'legacy_green', name: 'GIGABYTE A520M K V2', socket: 'AM4', ramType: 'DDR4', formFactor: 'mATX', price: 68, tdp: 14, color: 0x1e293b, accent: 0x64748b, desc: 'AM4 · DDR4 · 초가성비 보급형 메인보드' },
+      { id: 'mb_970_d3', category: 'motherboard', series: 'AM3+', visualStyle: 'rog_black', name: 'MSI 970 GAMING (AM3+ / DDR3)', socket: 'AM3+', ramType: 'DDR3', formFactor: 'ATX', price: 65, tdp: 22, color: 0x18181b, accent: 0xdc2626, desc: 'AM3+ · DDR3 · 드래곤 히트싱크 AMD FX 보드' },
+
+      // ==================== CPUs ====================
+      { id: 'cpu_285k', category: 'cpu', series: 'Intel 15/14/13세대', name: 'Intel Core Ultra 9 285K', socket: 'LGA1851', tdp: 250, gaming: 9600, work: 10800, price: 590, color: 0x0284c7, desc: '24코어 · 5.7GHz · LGA1851 플래그십 프로세서' },
+      { id: 'cpu_265k', category: 'cpu', series: 'Intel 15/14/13세대', name: 'Intel Core Ultra 7 265K', socket: 'LGA1851', tdp: 210, gaming: 8900, work: 9400, price: 395, color: 0x0284c7, desc: '20코어 · 5.5GHz · LGA1851 하이엔드 균형형' },
+      { id: 'cpu_14900k', category: 'cpu', series: 'Intel 15/14/13세대', name: 'Intel Core i9-14900K', socket: 'LGA1700', tdp: 253, gaming: 9500, work: 10200, price: 530, color: 0x0ea5e9, desc: '24코어 32스레드 · 6.0GHz · 초고성능 쿨링 필수' },
+      { id: 'cpu_14700k', category: 'cpu', series: 'Intel 15/14/13세대', name: 'Intel Core i7-14700K', socket: 'LGA1700', tdp: 210, gaming: 8800, work: 8900, price: 380, color: 0x0ea5e9, desc: '20코어 28스레드 · 게이밍과 방송/편집 만능' },
+      { id: 'cpu_14600k', category: 'cpu', series: 'Intel 15/14/13세대', name: 'Intel Core i5-14600K', socket: 'LGA1700', tdp: 165, gaming: 8100, work: 7200, price: 265, color: 0x38bdf8, desc: '14코어 20스레드 · 중상급 게이밍 베스트셀러' },
+      { id: 'cpu_13400f', category: 'cpu', series: 'Intel 15/14/13세대', name: 'Intel Core i5-13400F', socket: 'LGA1700', tdp: 95, gaming: 6500, work: 5600, price: 165, color: 0x38bdf8, desc: '10코어 16스레드 · 저발열 가성비 게이밍 CPU' },
+      { id: 'cpu_12100f', category: 'cpu', series: 'Intel 15/14/13세대', name: 'Intel Core i3-12100F', socket: 'LGA1700', tdp: 65, gaming: 5100, work: 3600, price: 88, color: 0x7dd3fc, desc: '4코어 8스레드 · 입문용 게이밍/사무 강자' },
+      { id: 'cpu_4790k', category: 'cpu', series: 'Intel 레거시(DDR3)', name: 'Intel Core i7-4790K (Devil\'s Canyon)', socket: 'LGA1150', tdp: 88, gaming: 3800, work: 3200, price: 70, color: 0x2563eb, desc: '4코어 8스레드 · DDR3 시대의 전설적인 명품 CPU' },
+      { id: 'cpu_4460', category: 'cpu', series: 'Intel 레거시(DDR3)', name: 'Intel Core i5-4460 (Haswell)', socket: 'LGA1150', tdp: 65, gaming: 2700, work: 2200, price: 38, color: 0x60a5fa, desc: '4코어 · DDR3 사무/웹서핑용 클래식 CPU' },
+      { id: 'cpu_9950x', category: 'cpu', series: 'AMD Ryzen 9000/7000', name: 'AMD Ryzen 9 9950X', socket: 'AM5', tdp: 170, gaming: 9700, work: 11200, price: 620, color: 0xf97316, desc: '16코어 32스레드 · 3D 렌더링/워크스테이션 제왕' },
+      { id: 'cpu_9800x3d', category: 'cpu', series: 'AMD Ryzen 9000/7000', name: 'AMD Ryzen 7 9800X3D', socket: 'AM5', tdp: 120, gaming: 10500, work: 7900, price: 480, color: 0xea580c, desc: '8코어 16스레드 · 2세대 3D V-Cache 게이밍 끝판왕' },
+      { id: 'cpu_7800x3d', category: 'cpu', series: 'AMD Ryzen 9000/7000', name: 'AMD Ryzen 7 7800X3D', socket: 'AM5', tdp: 105, gaming: 9600, work: 6900, price: 375, color: 0xfb923c, desc: '8코어 16스레드 · 압도적 전성비 게이밍 베스트' },
+      { id: 'cpu_7500f', category: 'cpu', series: 'AMD Ryzen 9000/7000', name: 'AMD Ryzen 5 7500F', socket: 'AM5', tdp: 65, gaming: 7300, work: 5800, price: 155, color: 0xfdba74, desc: '6코어 12스레드 · AM5 DDR5 입문 가성비 왕' },
+      { id: 'cpu_5700x3d', category: 'cpu', series: 'AMD Ryzen 5000', name: 'AMD Ryzen 7 5700X3D', socket: 'AM4', tdp: 105, gaming: 8200, work: 6200, price: 210, color: 0xd97706, desc: '8코어 16스레드 · AM4 DDR4 게이밍 최종 업그레이드' },
+      { id: 'cpu_5600', category: 'cpu', series: 'AMD Ryzen 5000', name: 'AMD Ryzen 5 5600', socket: 'AM4', tdp: 65, gaming: 6300, work: 5100, price: 115, color: 0xf59e0b, desc: '6코어 12스레드 · DDR4 국민 가성비 CPU' },
+      { id: 'cpu_fx8350', category: 'cpu', series: 'AMD FX(DDR3)', name: 'AMD FX-8350 Vishera (8코어)', socket: 'AM3+', tdp: 125, gaming: 2500, work: 2900, price: 45, color: 0xdc2626, desc: '8모듈 8코어 · AM3+ DDR3 레트로 멀티코어' },
+
+      // ==================== MEMORY (RAM - INDIVIDUAL STICKS) ====================
+      { id: 'ram_d5_32_rgb', category: 'ram', series: 'DDR5', name: 'G.SKILL Trident Z5 RGB 32GB DDR5-6400 (1개)', ramType: 'DDR5', capacity: 32, wattage: 6, price: 115, color: 0xe2e8f0, rgb: true, desc: '실버 브러시드 방열판 + 풀RGB 라이트바 (2개 장착 시 64GB)' },
+      { id: 'ram_d5_16_rgb', category: 'ram', series: 'DDR5', name: 'CORSAIR Dominator Titanium 16GB DDR5-6000 (1개)', ramType: 'DDR5', capacity: 16, wattage: 5, price: 68, color: 0x111827, rgb: true, desc: '매트 블랙 메탈 핀 + 세그먼트 RGB 상단바' },
+      { id: 'ram_d5_16_std', category: 'ram', series: 'DDR5', name: 'Samsung 순정 16GB DDR5-5600 (1개)', ramType: 'DDR5', capacity: 16, wattage: 4, price: 48, color: 0x15803d, rgb: false, desc: '그린 PCB 노출형 순정 시금치 모듈' },
+      { id: 'ram_d5_8_std', category: 'ram', series: 'DDR5', name: 'Micron Crucial 8GB DDR5-4800 (1개)', ramType: 'DDR5', capacity: 8, wattage: 3, price: 28, color: 0x0f172a, rgb: false, desc: '블랙 PCB 노출형 실속 DDR5 모듈' },
+      { id: 'ram_d4_16_rgb', category: 'ram', series: 'DDR4', name: 'CORSAIR Vengeance RGB Pro 16GB DDR4-3600 (1개)', ramType: 'DDR4', capacity: 16, wattage: 4, price: 46, color: 0x0f172a, rgb: true, desc: '블랙 방열판 + 화려한 RGB 라이트바 메모리' },
+      { id: 'ram_d4_16_std', category: 'ram', series: 'DDR4', name: 'Samsung 순정 16GB DDR4-3200 (1개)', ramType: 'DDR4', capacity: 16, wattage: 3, price: 34, color: 0x15803d, rgb: false, desc: '단일 16GB 국민 순정 DDR4 모듈' },
+      { id: 'ram_d4_8_std', category: 'ram', series: 'DDR4', name: 'Samsung 순정 8GB DDR4-3200 (1개)', ramType: 'DDR4', capacity: 8, wattage: 3, price: 20, color: 0x15803d, rgb: false, desc: '단일 8GB 모듈 · 2개 장착으로 16GB 듀얼채널' },
+      { id: 'ram_d3_8_hs', category: 'ram', series: 'DDR3', name: 'G.SKILL RipjawsX 8GB DDR3-1866 (1개)', ramType: 'DDR3', capacity: 8, wattage: 4, price: 22, color: 0xdc2626, rgb: false, desc: '강렬한 레드 톱니형 알루미늄 방열판 DDR3' },
+      { id: 'ram_d3_8_std', category: 'ram', series: 'DDR3', name: 'Samsung 순정 8GB DDR3-1600 (1개)', ramType: 'DDR3', capacity: 8, wattage: 3, price: 15, color: 0x166534, rgb: false, desc: '단일 8GB 클래식 DDR3 모듈' },
+      { id: 'ram_d3_4_std', category: 'ram', series: 'DDR3', name: 'Samsung 순정 4GB DDR3-1600 (1개)', ramType: 'DDR3', capacity: 4, wattage: 2, price: 9, color: 0x166534, rgb: false, desc: '단일 4GB 사무용 레거시 DDR3 모듈' },
+
+      // ==================== GRAPHICS CARDS (MODEL-ACCURATE VISUAL ARCHETYPES) ====================
+      { id: 'gpu_5090', category: 'gpu', series: 'RTX 50 시리즈', visualStyle: 'founders', name: 'NVIDIA GeForce RTX 5090 32GB Founders', tdp: 575, gaming: 14500, work: 15200, price: 1999, length: 3.15, color: 0x334155, accent: 0x94a3b8, rgb: true, desc: '건메탈 유니바디 X-프레임 · 노출형 V-핀 히트싱크 듀얼팬' },
+      { id: 'gpu_5080', category: 'gpu', series: 'RTX 50 시리즈', visualStyle: 'rog_strix', name: 'ASUS ROG Astral RTX 5080 16GB OC', tdp: 360, gaming: 11800, work: 11500, price: 1150, length: 3.12, color: 0x0b0f19, accent: 0x38bdf8, rgb: true, desc: '메탈릭 다이캐스트 슈라우드 · 트리플 팬 · 풀 RGB 라이트링' },
+      { id: 'gpu_5070ti', category: 'gpu', series: 'RTX 50 시리즈', visualStyle: 'msi_suprim', name: 'MSI Gaming Trio RTX 5070 Ti 16GB', tdp: 300, gaming: 10200, work: 9800, price: 790, length: 2.98, color: 0x1e293b, accent: 0xf59e0b, rgb: true, desc: '브러시드 메탈 & 골드 샴퍼 · 드래곤 클로 RGB 바' },
+      { id: 'gpu_5070', category: 'gpu', series: 'RTX 50 시리즈', visualStyle: 'aero_white', name: 'GIGABYTE AERO RTX 5070 12GB OC', tdp: 250, gaming: 8900, work: 8400, price: 610, length: 2.82, color: 0xf1f5f9, accent: 0x38bdf8, rgb: true, desc: '순백색 화이트 알루미늄 슈라우드 & 실버 백플레이트' },
+      { id: 'gpu_4090', category: 'gpu', series: 'RTX 40 시리즈', visualStyle: 'rog_strix', name: 'ASUS ROG STRIX RTX 4090 24GB OC', tdp: 450, gaming: 12600, work: 13200, price: 1680, length: 3.14, color: 0x0f172a, accent: 0xf43f5e, rgb: true, desc: '사이버 레드/블루 아머 슈라우드 · 3.5슬롯 초대형 히트싱크' },
+      { id: 'gpu_4080s', category: 'gpu', series: 'RTX 40 시리즈', visualStyle: 'msi_suprim', name: 'MSI SUPRIM X RTX 4080 SUPER 16GB', tdp: 320, gaming: 10600, work: 10400, price: 990, length: 3.06, color: 0x64748b, accent: 0xfbbf24, rgb: true, desc: '샴페인 골드 & 브러시드 실버 메탈 럭셔리 슈라우드' },
+      { id: 'gpu_4070ti_s', category: 'gpu', series: 'RTX 40 시리즈', visualStyle: 'aero_white', name: 'GIGABYTE AERO RTX 4070 Ti SUPER 16GB', tdp: 285, gaming: 9600, work: 9400, price: 810, length: 2.88, color: 0xf8fafc, accent: 0x94a3b8, rgb: true, desc: '화이트 미니멀리즘 메탈 슈라우드 · 화이트 감성 필수' },
+      { id: 'gpu_4070s', category: 'gpu', series: 'RTX 40 시리즈', visualStyle: 'founders', name: 'NVIDIA RTX 4070 SUPER Founders Edition', tdp: 220, gaming: 8600, work: 8100, price: 595, length: 2.55, color: 0x1e293b, accent: 0x64748b, rgb: false, desc: '매트 블랙 모래시계 프레임 · 콤팩트 듀얼 플로우스루' },
+      { id: 'gpu_4060', category: 'gpu', series: 'RTX 40 시리즈', visualStyle: 'compact_dual', name: 'ASUS Dual RTX 4060 OC White 8GB', tdp: 115, gaming: 5800, work: 5200, price: 295, length: 2.25, color: 0xe2e8f0, accent: 0x334155, rgb: false, desc: '콤팩트 화이트 듀얼팬 · 115W 초저전력 FHD 카드' },
+      { id: 'gpu_3080', category: 'gpu', series: 'RTX 30/20/GTX', visualStyle: 'rog_strix', name: 'EVGA FTW3 ULTRA RTX 3080 10GB', tdp: 320, gaming: 7900, work: 7500, price: 390, length: 2.85, color: 0x18181b, accent: 0xef4444, rgb: true, desc: '물결형 RGB 라이트바 & 트리플 HDB 쿨링팬' },
+      { id: 'gpu_3060', category: 'gpu', series: 'RTX 30/20/GTX', visualStyle: 'compact_dual', name: 'MSI Ventus 2X RTX 3060 12GB', tdp: 170, gaming: 5200, work: 5400, price: 255, length: 2.30, color: 0x334155, accent: 0x64748b, rgb: false, desc: '실버/그레이 산업용 듀얼팬 실속 디자인' },
+      { id: 'gpu_2080ti', category: 'gpu', series: 'RTX 30/20/GTX', visualStyle: 'founders', name: 'NVIDIA RTX 2080 Ti 11GB Founders', tdp: 250, gaming: 6800, work: 6400, price: 280, length: 2.65, color: 0x94a3b8, accent: 0x10b981, rgb: true, desc: '실버 알루미늄 바디 + 그린 GEFORCE RTX LED' },
+      { id: 'gpu_1660s', category: 'gpu', series: 'RTX 30/20/GTX', visualStyle: 'compact_dual', name: 'ZOTAC GAMING GTX 1660 SUPER 6GB', tdp: 125, gaming: 4100, work: 3400, price: 150, length: 2.15, color: 0x334155, accent: 0x94a3b8, rgb: false, desc: '다크 그레이 듀얼팬 보급형 게이밍 카드' },
+      { id: 'gpu_1050ti', category: 'gpu', series: 'RTX 30/20/GTX', visualStyle: 'compact_single', name: 'ASUS Phoenix GTX 1050 Ti 4GB (원팬)', tdp: 75, gaming: 2400, work: 1900, price: 85, length: 1.78, color: 0x1e293b, accent: 0x38bdf8, rgb: false, desc: '미니 ITX 싱글 팬 · 무전원 75W 저전력 그래픽카드' },
+      { id: 'gpu_8800xt', category: 'gpu', series: 'RX 8000/7000', visualStyle: 'radeon_nitro', name: 'Sapphire NITRO+ Radeon RX 8800 XT 16GB', tdp: 270, gaming: 9500, work: 8500, price: 560, length: 2.98, color: 0x475569, accent: 0xdc2626, rgb: true, desc: '티타늄 그레이 메탈 바디 + 전장 레드/RGB 라이트바' },
+      { id: 'gpu_7900xtx', category: 'gpu', series: 'RX 8000/7000', visualStyle: 'radeon_nitro', name: 'AMD Radeon RX 7900 XTX 24GB Reference', tdp: 355, gaming: 10900, work: 9600, price: 920, length: 2.92, color: 0x111827, accent: 0xdc2626, rgb: true, desc: '매트 블랙 핀 슈라우드 + 시그니처 레드 스트라이프' },
+      { id: 'gpu_7800xt', category: 'gpu', series: 'RX 8000/7000', visualStyle: 'aero_white', name: 'PowerColor Hellhound Spectral White RX 7800 XT', tdp: 263, gaming: 8300, work: 7200, price: 485, length: 2.85, color: 0xf8fafc, accent: 0x38bdf8, rgb: true, desc: '순백색 팬 블레이드 & 아이스 블루 LED 슈라우드' },
+      { id: 'gpu_7600', category: 'gpu', series: 'RX 8000/7000', visualStyle: 'compact_dual', name: 'ASRock Challenger RX 7600 8GB', tdp: 165, gaming: 5500, work: 4500, price: 245, length: 2.35, color: 0x1e293b, accent: 0xef4444, rgb: false, desc: '블랙 & 레드 핀 스트라이프 듀얼팬' },
+      { id: 'gpu_6700xt', category: 'gpu', series: 'RX 6000/5000', visualStyle: 'radeon_nitro', name: 'XFX Speedster QICK319 RX 6700 XT 12GB', tdp: 230, gaming: 6700, work: 5600, price: 290, length: 2.90, color: 0x18181b, accent: 0x94a3b8, rgb: false, desc: '에어로다이나믹 유선형 블랙 트리플 팬' },
+      { id: 'gpu_5700xt', category: 'gpu', series: 'RX 6000/5000', visualStyle: 'compact_dual', name: 'Sapphire PULSE RX 5700 XT 8GB', tdp: 225, gaming: 5300, work: 4400, price: 185, length: 2.55, color: 0x1e293b, accent: 0xdc2626, rgb: false, desc: '블랙/레드 기하학 패턴 백플레이트 듀얼팬' },
+      { id: 'gpu_arc_b580', category: 'gpu', series: 'Intel Arc', visualStyle: 'intel_arc', name: 'Intel Arc B580 12GB Limited Edition', tdp: 190, gaming: 6400, work: 6200, price: 249, length: 2.55, color: 0x090d16, accent: 0x0284c7, rgb: true, desc: '스텔스 매트 블랙 바디 + 인텔 블루 에지 라이팅' },
+      { id: 'gpu_arc_a770', category: 'gpu', series: 'Intel Arc', visualStyle: 'intel_arc', name: 'Intel Arc A770 16GB Limited Edition', tdp: 225, gaming: 5700, work: 5900, price: 265, length: 2.60, color: 0x0f172a, accent: 0x38bdf8, rgb: true, desc: '360도 시안/블루 RGB 링 라이트 리미티드 에디션' },
+
+      // ==================== CPU COOLERS (MODEL-SPECIFIC DESIGNS) ====================
+      { id: 'cool_stock', category: 'cooler', series: '공랭(기본/싱글)', visualStyle: 'stock_radial', name: '기본 번들 방사형 플라워 쿨러 (95W)', coolerType: 'air_small', maxTdp: 95, wattage: 3, price: 0, color: 0x1e293b, accent: 0x38bdf8, desc: '원형 알루미늄 방사형 핀 + 구리 코어 기본 쿨러' },
+      { id: 'cool_ag400', category: 'cooler', series: '공랭(기본/싱글)', visualStyle: 'deepcool_matrix', name: 'DeepCool AK400 DIGITAL 싱글타워', coolerType: 'air_single', maxTdp: 185, wattage: 5, price: 38, color: 0x111827, accent: 0x10b981, desc: '매트릭스 상단 커버 + 싱글 타워 히트파이프 쿨러' },
+      { id: 'cool_pa120', category: 'cooler', series: '공랭(듀얼타워)', visualStyle: 'deepcool_matrix', name: 'Thermalright Peerless Assassin 120 White', coolerType: 'air_dual', maxTdp: 245, wattage: 7, price: 42, color: 0xf1f5f9, accent: 0x94a3b8, desc: '올화이트 코팅 듀얼타워 & 화이트 트윈 120mm 팬' },
+      { id: 'cool_nhd15', category: 'cooler', series: '공랭(듀얼타워)', visualStyle: 'noctua_classic', name: 'Noctua NH-D15 시그니처 베이지/브라운', coolerType: 'air_dual', maxTdp: 280, wattage: 8, price: 135, color: 0xd6c7b2, accent: 0x5c3a21, desc: '녹투아 고유의 베이지 프레임 + 브라운 블레이드 & 니켈 히트싱크' },
+      { id: 'cool_aio240', category: 'cooler', series: '수랭(240/360 AIO)', visualStyle: 'aio_kraken', name: 'NZXT Kraken 240 RGB 수랭 쿨러', coolerType: 'aio_240', maxTdp: 280, wattage: 12, price: 145, color: 0x0f172a, accent: 0x38bdf8, desc: '원형 실시간 IPS OLED 온도 디스플레이 + 240mm ARGB 라디에이터' },
+      { id: 'cool_aio360', category: 'cooler', series: '수랭(240/360 AIO)', visualStyle: 'aio_ryujin', name: 'ASUS ROG RYUJIN III 360 ARGB White 수랭', coolerType: 'aio_360', maxTdp: 360, wattage: 16, price: 295, color: 0xf1f5f9, accent: 0x38bdf8, desc: '화이트 360mm 3열 라디에이터 + 대형 스퀘어 OLED 펌프 헤드' },
+
+      // ==================== STORAGE ====================
+      { id: 'ssd_gen5_2t', category: 'storage', series: 'NVMe M.2', name: 'Crucial T705 2TB PCIe 5.0 NVMe M.2', workBonus: 800, wattage: 8, price: 235, color: 0x0f172a, desc: '읽기 14,500MB/s · 초고속 Gen5 M.2 SSD' },
+      { id: 'ssd_990pro', category: 'storage', series: 'NVMe M.2', name: 'Samsung 990 PRO 2TB PCIe 4.0 NVMe M.2', workBonus: 550, wattage: 6, price: 165, color: 0x111827, desc: '읽기 7,450MB/s · 하이엔드 표준 NVMe SSD' },
+      { id: 'ssd_sn850x', category: 'storage', series: 'NVMe M.2', name: 'WD BLACK SN850X 1TB NVMe M.2', workBonus: 420, wattage: 5, price: 92, color: 0x1e293b, desc: '게이밍 전용 초고속 로딩 NVMe SSD' },
+      { id: 'ssd_sata_500', category: 'storage', series: 'SATA SSD / HDD', name: 'Samsung 870 EVO 500GB 2.5" SATA SSD', workBonus: 180, wattage: 3, price: 48, color: 0x1e293b, desc: '레거시 및 사무용 표준 2.5인치 SATA SSD' },
+      { id: 'hdd_2tb', category: 'storage', series: 'SATA SSD / HDD', name: 'Seagate BarraCuda 2TB 7200RPM HDD', workBonus: 60, wattage: 7, price: 54, color: 0x94a3b8, desc: '대용량 백업용 3.5인치 하드디스크' },
+
+      // ==================== POWER SUPPLIES ====================
+      { id: 'psu_1300w', category: 'psu', series: '1000W 이상', name: 'Seasonic PRIME TX-1300 ATX 3.1 Titanium', wattageCap: 1300, price: 360, color: 0x334155, desc: '1300W 티타늄 실버 · RTX 5090/4090 듀얼 레일 대응' },
+      { id: 'psu_1000w', category: 'psu', series: '1000W 이상', name: 'CORSAIR RM1000e White ATX 3.1 Gold', wattageCap: 1000, price: 175, color: 0xf1f5f9, desc: '1000W 화이트 풀모듈러 · 화이트 빌드 최적 파워' },
+      { id: 'psu_850w', category: 'psu', series: '750W~850W', name: 'MSI MAG A850GL PCIe5 80+ Gold', wattageCap: 850, price: 118, color: 0x111827, desc: '850W 풀모듈러 · 고성능 게이밍 PC 베스트' },
+      { id: 'psu_750w', category: 'psu', series: '750W~850W', name: 'SuperFlower LEADEX III 750W Gold', wattageCap: 750, price: 98, color: 0x1e293b, desc: '750W 골드 · 중상급 시스템 표준 파워' },
+      { id: 'psu_600w', category: 'psu', series: '500W~650W', name: 'Micronics Classic II 600W 80+ Bronze', wattageCap: 600, price: 54, color: 0x475569, desc: '600W · 보급형/사무용 가성비 국민 파워' },
+      { id: 'psu_500w', category: 'psu', series: '500W~650W', name: 'FSP HYPER K 500W 80+ Standard', wattageCap: 500, price: 42, color: 0x64748b, desc: '500W · 저전력 사무 및 클래식 DDR3 PC용' },
+
+      // ==================== CABLES ====================
+      { id: 'cab_atx24', category: 'cable', name: '메인보드 24핀 슬리빙 주전원 케이블', cableType: 'atx24', fromPort: 'port_psu_atx', toPort: 'port_mb_atx', color: 0x38bdf8, price: 0, desc: '파워서플라이(ATX 24P) ↔ 메인보드 우측 전원 단자 연결' },
+      { id: 'cab_cpu8', category: 'cable', name: 'CPU 보조전원 EPS 8핀 케이블', cableType: 'cpu8', fromPort: 'port_psu_cpu', toPort: 'port_mb_cpu', color: 0xf59e0b, price: 0, desc: '파워서플라이(CPU 8P) ↔ 메인보드 좌상단 CPU 전원 단자' },
+      { id: 'cab_gpu16', category: 'cable', name: '그래픽카드 12VHPWR / PCIe 전원 케이블', cableType: 'gpu16', fromPort: 'port_psu_gpu', toPort: 'port_gpu_pwr', color: 0x10b981, price: 0, desc: '파워서플라이(PCIe) ↔ 그래픽카드 상단 전원 단자 연결' },
+      { id: 'cab_data', category: 'cable', name: '스토리지 SATA & 전면 패널 I/O 케이블', cableType: 'data_io', fromPort: 'port_mb_io', toPort: 'port_storage_io', color: 0xa855f7, price: 0, desc: '메인보드 하단 헤더 ↔ 스토리지 및 전원 스위치 연결' },
+
+      // ==================== PC CASES (DISTINCT ARCHITECTURAL DESIGNS) ====================
+      { id: 'case_o11', category: 'case', series: '어항형(파노라마)', visualStyle: 'o11_panoramic', name: 'Lian Li O11 Vision Panoramic 블랙', glassTint: 0x38bdf8, price: 145, color: 0x0b0f19, accent: 0x94a3b8, desc: '전면+측면 기둥 없는 풀 강화유리 파노라마 어항형 케이스' },
+      { id: 'case_hyte_w', category: 'case', series: '어항형(파노라마)', visualStyle: 'o11_panoramic', name: 'HYTE Y70 Snow White 파노라마', glassTint: 0xe0f2fe, price: 195, color: 0xf1f5f9, accent: 0x38bdf8, desc: '순백색 듀얼 챔버 강화유리 파노라마 케이스' },
+      { id: 'case_fractal', category: 'case', series: '원목/디자인 메쉬', visualStyle: 'fractal_wood', name: 'Fractal Design North Charcoal (리얼 월넛 원목)', glassTint: 0x334155, price: 148, color: 0x18181b, accent: 0x78350f, desc: '전면 천연 호두나무(월넛) 세로 우드 슬랫 + 브래스 포인트' },
+      { id: 'case_4000d', category: 'case', series: '원목/디자인 메쉬', visualStyle: 'airflow_mesh', name: 'CORSAIR 4000D AIRFLOW 메쉬 미들타워', glassTint: 0x1e293b, price: 95, color: 0x1e293b, accent: 0xf59e0b, desc: '전면 육각 타공 고풍량 메쉬 패널 미들타워' },
+      { id: 'case_office', category: 'case', series: '미들/미니타워', visualStyle: 'airflow_mesh', name: 'NZXT H5 Flow Matte White 미니멀타워', glassTint: 0xcbd5e1, price: 89, color: 0xe2e8f0, accent: 0x0f172a, desc: '깔끔한 매트 화이트 스틸 프레임 & 타공 전면 패널' },
+
+      // ==================== CASE FANS ====================
+      { id: 'fan_lianli_rgb', category: 'fan', series: 'ARGB 튜닝팬', name: 'Lian Li UNI FAN SL-INF 120 ARGB', airflowCfm: 62, price: 28, color: 0x0f172a, rgb: true, desc: '인피니티 미러 ARGB · 흡기/배기 방향 선택 장착' },
+      { id: 'fan_corsair_rgb', category: 'fan', series: 'ARGB 튜닝팬', name: 'CORSAIR iCUE LINK QX120 RGB White', airflowCfm: 64, price: 32, color: 0xf8fafc, rgb: true, desc: '화이트 ARGB 듀얼 링 팬 · 화려한 튜닝 효과' },
+      { id: 'fan_noctua_a12', category: 'fan', series: '고풍량 쿨링팬', name: 'Noctua NF-A12x25 PWM 시그니처 브라운', airflowCfm: 78, price: 30, color: 0xd6c7b2, bladeColor: 0x5c3a21, rgb: false, desc: '녹투아 베이지/브라운 저소음 고풍압 레퍼런스 팬' },
+      { id: 'fan_arctic_p12', category: 'fan', series: '고풍량 쿨링팬', name: 'ARCTIC P12 PWM PST 120mm 가성비팬', airflowCfm: 58, price: 10, color: 0x1e293b, rgb: false, desc: '가성비 최고의 고풍압 블랙 시스템 팬' }
+    ];
+
+    const QUESTS_DB = [
+      {
+        id: 'q1',
+        title: '1. 레트로 DDR3 클래식 사무용 PC',
+        client: '동네 세무사 사무실',
+        desc: '예산 $450 이하로 DDR3 규격 메인보드와 DDR3 메모리를 사용한 안정적인 문서 작업용 PC를 조립하세요.',
+        maxBudget: 450,
+        minGaming: 2000,
+        minWork: 2000,
+        minOpt: 65,
+        reqRamType: 'DDR3',
+        rewardGold: 450,
+        rewardXp: 60
+      },
+      {
+        id: 'q2',
+        title: '2. DDR4 듀얼채널 가성비 FHD 게이밍',
+        client: '대학생 발로란트/롤 유저',
+        desc: '예산 $950 이하, DDR4 시스템으로 게이밍 6,000점 이상을 달성하세요. (램 2개 듀얼채널 권장!)',
+        maxBudget: 950,
+        minGaming: 6000,
+        minWork: 4500,
+        minOpt: 78,
+        reqRamType: 'DDR4',
+        rewardGold: 750,
+        rewardXp: 90
+      },
+      {
+        id: 'q3',
+        title: '3. 최신 DDR5 QHD 고주사율 게이밍 PC',
+        client: '배틀그라운드/사이버펑크 게이머',
+        desc: '예산 $1,950 이하, DDR5 플랫폼과 흡기/배기 케이스 팬 밸런스로 게이밍 9,000점 이상을 구현하세요.',
+        maxBudget: 1950,
+        minGaming: 9000,
+        minWork: 7500,
+        minOpt: 84,
+        reqRamType: 'DDR5',
+        rewardGold: 1300,
+        rewardXp: 140
+      },
+      {
+        id: 'q4',
+        title: '4. 4K 영상편집 & 3D AI 크리에이터',
+        client: '유튜브 프로덕션 스튜디오',
+        desc: '예산 $3,100 이하로 작업 점수 10,500점 이상, 최적화율 86% 이상의 고성능 작업용 PC를 완성하세요.',
+        maxBudget: 3100,
+        minGaming: 9800,
+        minWork: 10500,
+        minOpt: 86,
+        reqRamType: 'DDR5',
+        rewardGold: 2200,
+        rewardXp: 210
+      },
+      {
+        id: 'q5',
+        title: '5. RTX 5090 플래그십 꿈의 슈퍼 PC',
+        client: '하이엔드 하드웨어 컬렉터',
+        desc: '예산 $4,800 한도 내에서 게이밍 12,500점+, 작업 12,500점+, 최적화율 90% 이상을 달성하세요!',
+        maxBudget: 4800,
+        minGaming: 12500,
+        minWork: 12500,
+        minOpt: 90,
+        reqRamType: 'DDR5',
+        rewardGold: 4000,
+        rewardXp: 350
+      }
+    ];
+
+    /**
+     * ============================================================================
+     * 2. FAN SLOTS, CINEMATIC WAYPOINTS & APPLICATION STATE
+     * ============================================================================
+     */
+    const FAN_SLOTS_CONFIG = [
+      { id: 'front_1', label: '전면 상단 팬 (Front 1)', pos: [2.22, 3.85, 0], rot: [0, 0, Math.PI / 2], idealDir: 'intake' },
+      { id: 'front_2', label: '전면 중단 팬 (Front 2)', pos: [2.22, 2.75, 0], rot: [0, 0, Math.PI / 2], idealDir: 'intake' },
+      { id: 'front_3', label: '전면 하단 팬 (Front 3)', pos: [2.22, 1.65, 0], rot: [0, 0, Math.PI / 2], idealDir: 'intake' },
+      { id: 'top_1', label: '상단 전면 팬 (Top 1)', pos: [1.1, 4.62, 0], rot: [0, 0, 0], idealDir: 'exhaust' },
+      { id: 'top_2', label: '상단 중앙 팬 (Top 2)', pos: [0.0, 4.62, 0], rot: [0, 0, 0], idealDir: 'exhaust' },
+      { id: 'top_3', label: '상단 후면 팬 (Top 3)', pos: [-1.1, 4.62, 0], rot: [0, 0, 0], idealDir: 'exhaust' },
+      { id: 'rear_1', label: '후면 배기 팬 (Rear 1)', pos: [-2.22, 3.65, 0], rot: [0, 0, Math.PI / 2], idealDir: 'exhaust' },
+      { id: 'bottom_1', label: '하단 전면 팬 (Bottom 1)', pos: [1.15, 1.16, 0.25], rot: [0, 0, 0], idealDir: 'intake' },
+      { id: 'bottom_2', label: '하단 후면 팬 (Bottom 2)', pos: [0.05, 1.16, 0.25], rot: [0, 0, 0], idealDir: 'intake' }
+    ];
+
+    const CINEMATIC_SHOTS = [
+      { title: 'SHOT 01 · 전체 하드웨어 쇼케이스 파노라마', pos: [5.4, 4.2, 6.6], look: [0.0, 2.4, 0.0], duration: 5.5 },
+      { title: 'SHOT 02 · 그래픽카드 슈라우드 & 쿨링팬 로우 앵글', pos: [2.4, 1.45, 2.65], look: [-0.4, 2.05, -0.25], duration: 5.0 },
+      { title: 'SHOT 03 · CPU 쿨러 & RGB 메모리 클로즈업', pos: [0.95, 3.55, 2.25], look: [-0.45, 3.35, -0.65], duration: 5.0 },
+      { title: 'SHOT 04 · 슬리빙 케이블 & 파워서플라이 정밀 배선', pos: [1.65, 1.9, 3.35], look: [-0.35, 1.75, -0.25], duration: 4.8 },
+      { title: 'SHOT 05 · 상단/전면 에어플로우 360도 오빗', pos: [-4.6, 4.8, 5.4], look: [0.0, 2.5, 0.0], duration: 6.0 }
+    ];
+
+    const state = {
+      gameMode: 'quest', // 'quest' | 'free'
+      graphicsQuality: 'ultra', // 'medium' | 'high' | 'ultra'
+      selectedCategory: 'cpu',
+      selectedSubFilter: '전체',
+      searchQuery: '',
+      selectedPartId: null,
+      fanDirection: 'intake',
+      pendingCableStartPort: null,
+      caseGhostMode: false,
+
+      // Cable Management Options
+      sleeveTheme: 'default', // 'default' | 'black' | 'white' | 'redblack' | 'gold' | 'rgb'
+      tidyRouting: false,
+      cableCombs: false,
+
+      // Cinematic Showcase State
+      cinematicActive: false,
+      cinematicStartTime: 0,
+
+      installed: {
+        motherboard: null,
+        cpu: null,
+        ramSlots: [null, null, null, null],
+        gpu: null,
+        storage: null,
+        cooler: null,
+        psu: null,
+        case: null,
+        fans: {}
+      },
+      cables: {
+        atx24: false,
+        cpu8: false,
+        gpu16: false,
+        data_io: false
+      },
+      isPoweredOn: false,
+      activeQuestId: 'q1',
+      completedQuests: [],
+      gold: 3000,
+      xp: 0,
+      level: 1,
+      diagnostics: {}
+    };
+
+    /**
+     * ============================================================================
+     * 3. PROCEDURAL AUDIO (Tone.js)
+     * ============================================================================
+     */
+    let audioReady = false;
+    let synth = null;
+    function initAudio() {
+      if (audioReady) return;
+      try {
+        if (window.Tone) {
+          Tone.start();
+          synth = new Tone.PolySynth(Tone.Synth, {
+            oscillator: { type: 'triangle' },
+            envelope: { attack: 0.01, decay: 0.1, sustain: 0.04, release: 0.18 }
+          }).toDestination();
+          synth.volume.value = -11;
+          audioReady = true;
+        }
+      } catch (e) {}
+    }
+    function playSound(type) {
+      initAudio();
+      if (!synth) return;
+      const now = Tone.now();
+      if (type === 'install') synth.triggerAttackRelease(['C5', 'G5'], '16n', now);
+      else if (type === 'cable') synth.triggerAttackRelease(['E5', 'B5'], '16n', now);
+      else if (type === 'error') synth.triggerAttackRelease(['F3', 'E3'], '8n', now);
+      else if (type === 'remove') synth.triggerAttackRelease(['G4', 'C4'], '16n', now);
+      else if (type === 'boot') synth.triggerAttackRelease(['C4', 'E4', 'G4', 'C5'], '4n', now);
+      else if (type === 'win') synth.triggerAttackRelease(['C5', 'E5', 'G5', 'B5', 'C6'], '8n', now);
+    }
+
+    /**
+     * ============================================================================
+     * 4. THREE.JS PHOTOREALISTIC ENGINE (POST-PROCESSING, NORMAL MAPS & PBR)
+     * ============================================================================
+     */
+    let scene, camera, renderer, composer, ssaoPass, bloomPass, controls, raycaster, mouse;
+    let keyLight, rimLight, caseLight;
+    let contextHitboxes = [];
+    let portMeshes = {};
+    let installedMeshes = { ramSlots: [null, null, null, null], fans: {} };
+    let cableMeshes = {};
+    let animatedFans = [];
+    let rgbMaterials = [];
+    let rgbCableMaterials = [];
+    let caseGlassMaterials = [];
+    let caseSolidMaterials = [];
+    let hoveredHitbox = null;
+    let camTargetPos = null;
+    let camTargetLookAt = null;
+    let proceduralTex = {};
+    let aioOledCanvas = null;
+    let aioOledTexture = null;
+    let lastOledUpdate = 0;
+
+    /**
+     * Generate High-Resolution Procedural Color, Normal & Roughness Textures
+     */
+    function generateProceduralTextures() {
+      // 1. PCB Color + Normal Map (Raised Copper Traces & Gold Vias)
+      const pcbCanvas = document.createElement('canvas');
+      pcbCanvas.width = 512; pcbCanvas.height = 512;
+      const pCtx = pcbCanvas.getContext('2d');
+      pCtx.fillStyle = '#0a0f1a';
+      pCtx.fillRect(0, 0, 512, 512);
+
+      const pcbNormCanvas = document.createElement('canvas');
+      pcbNormCanvas.width = 512; pcbNormCanvas.height = 512;
+      const pnCtx = pcbNormCanvas.getContext('2d');
+      pnCtx.fillStyle = 'rgb(128,128,255)';
+      pnCtx.fillRect(0, 0, 512, 512);
+
+      pCtx.strokeStyle = 'rgba(30, 41, 59, 0.5)';
+      pCtx.lineWidth = 1;
+      for (let i = -512; i < 1024; i += 8) {
+        pCtx.beginPath(); pCtx.moveTo(i, 0); pCtx.lineTo(i + 512, 512); pCtx.stroke();
+      }
+
+      pCtx.strokeStyle = 'rgba(56, 189, 248, 0.18)';
+      pCtx.lineWidth = 1.6;
+      pnCtx.strokeStyle = 'rgb(165,165,255)';
+      pnCtx.lineWidth = 2.0;
+
+      for (let b = 0; b < 32; b++) {
+        const sx = (b * 37) % 480 + 16;
+        const sy = (b * 53) % 460 + 20;
+        [pCtx, pnCtx].forEach(ctx => {
+          ctx.beginPath();
+          ctx.moveTo(sx, sy);
+          ctx.lineTo(sx + 45, sy);
+          ctx.lineTo(sx + 75, sy + 30);
+          ctx.lineTo(sx + 130, sy + 30);
+          ctx.stroke();
+        });
+        pCtx.fillStyle = '#d97706';
+        pCtx.beginPath();
+        pCtx.arc(sx, sy, 2.3, 0, Math.PI * 2);
+        pCtx.arc(sx + 130, sy + 30, 2.3, 0, Math.PI * 2);
+        pCtx.fill();
+      }
+
+      pCtx.fillStyle = 'rgba(226, 232, 240, 0.38)';
+      pCtx.font = 'bold 12px monospace';
+      pCtx.fillText('PCIe 5.0 x16 STEEL ARMOR', 42, 340);
+      pCtx.fillText('DUAL-CHANNEL OPTIMIZED', 300, 95);
+      pCtx.fillText('M.2_1 HYPER NVMe', 270, 385);
+
+      proceduralTex.pcb = new THREE.CanvasTexture(pcbCanvas);
+      proceduralTex.pcbNormal = new THREE.CanvasTexture(pcbNormCanvas);
+      proceduralTex.pcb.anisotropy = 4;
+
+      // 2. Brushed Anisotropic Metal Roughness + Normal Map
+      const brushCanvas = document.createElement('canvas');
+      brushCanvas.width = 256; brushCanvas.height = 256;
+      const bCtx = brushCanvas.getContext('2d');
+      bCtx.fillStyle = '#808080';
+      bCtx.fillRect(0, 0, 256, 256);
+      for (let y = 0; y < 256; y++) {
+        const v = 105 + Math.floor(Math.random() * 48);
+        bCtx.fillStyle = `rgb(${v},${v},${v})`;
+        bCtx.fillRect(0, y, 256, 1);
+      }
+      proceduralTex.brushed = new THREE.CanvasTexture(brushCanvas);
+      proceduralTex.brushed.wrapS = THREE.RepeatWrapping;
+      proceduralTex.brushed.wrapT = THREE.RepeatWrapping;
+
+      // 3. Perforated Hexagonal Mesh Grille
+      const meshCanvas = document.createElement('canvas');
+      meshCanvas.width = 256; meshCanvas.height = 256;
+      const mCtx = meshCanvas.getContext('2d');
+      mCtx.fillStyle = '#111827';
+      mCtx.fillRect(0, 0, 256, 256);
+      mCtx.fillStyle = '#020408';
+      const step = 12;
+      for (let row = 0; row < 256 / step; row++) {
+        for (let col = 0; col < 256 / step; col++) {
+          const cx = col * step + (row % 2 === 0 ? 0 : step / 2);
+          const cy = row * step;
+          mCtx.beginPath(); mCtx.arc(cx, cy, 4.1, 0, Math.PI * 2); mCtx.fill();
+        }
+      }
+      proceduralTex.hexMesh = new THREE.CanvasTexture(meshCanvas);
+      proceduralTex.hexMesh.wrapS = THREE.RepeatWrapping;
+      proceduralTex.hexMesh.wrapT = THREE.RepeatWrapping;
+      proceduralTex.hexMesh.repeat.set(4, 4);
+
+      // 4. Braided Cable Sleeve Weave + Normal Map
+      const braidCanvas = document.createElement('canvas');
+      braidCanvas.width = 128; braidCanvas.height = 128;
+      const brCtx = braidCanvas.getContext('2d');
+      brCtx.fillStyle = '#e2e8f0';
+      brCtx.fillRect(0, 0, 128, 128);
+      brCtx.strokeStyle = '#64748b';
+      brCtx.lineWidth = 3;
+      for (let i = -128; i < 256; i += 10) {
+        brCtx.beginPath(); brCtx.moveTo(i, 0); brCtx.lineTo(i + 128, 128); brCtx.stroke();
+        brCtx.beginPath(); brCtx.moveTo(i + 128, 0); brCtx.lineTo(i, 128); brCtx.stroke();
+      }
+      proceduralTex.braid = new THREE.CanvasTexture(braidCanvas);
+      proceduralTex.braid.wrapS = THREE.RepeatWrapping;
+      proceduralTex.braid.wrapT = THREE.RepeatWrapping;
+      proceduralTex.braid.repeat.set(28, 2);
+
+      // 5. Real Walnut Wood Grain Texture (For Fractal North Case)
+      const woodCanvas = document.createElement('canvas');
+      woodCanvas.width = 256; woodCanvas.height = 256;
+      const wCtx = woodCanvas.getContext('2d');
+      wCtx.fillStyle = '#5c3317';
+      wCtx.fillRect(0, 0, 256, 256);
+      for (let x = 0; x < 256; x += 2) {
+        const shade = 40 + Math.floor(Math.sin(x * 0.14) * 18 + Math.random() * 14);
+        wCtx.fillStyle = `rgb(${shade + 45}, ${Math.floor(shade * 0.65)}, ${Math.floor(shade * 0.32)})`;
+        wCtx.fillRect(x, 0, 2, 256);
+      }
+      proceduralTex.walnut = new THREE.CanvasTexture(woodCanvas);
+
+      // 6. PSU Spec Label Texture
+      const psuCanvas = document.createElement('canvas');
+      psuCanvas.width = 512; psuCanvas.height = 256;
+      const psCtx = psuCanvas.getContext('2d');
+      psCtx.fillStyle = '#090d16';
+      psCtx.fillRect(0, 0, 512, 256);
+      psCtx.strokeStyle = '#f59e0b';
+      psCtx.lineWidth = 6;
+      psCtx.strokeRect(8, 8, 496, 240);
+      psCtx.fillStyle = '#f59e0b';
+      psCtx.font = 'bold 34px Inter, sans-serif';
+      psCtx.fillText('80 PLUS TITANIUM / GOLD', 26, 62);
+      psCtx.fillStyle = '#f8fafc';
+      psCtx.font = 'bold 23px monospace';
+      psCtx.fillText('+12V SINGLE RAIL · ATX 3.1 PCIe 5.1', 26, 108);
+      psCtx.fillStyle = '#94a3b8';
+      psCtx.font = '18px monospace';
+      psCtx.fillText('AC INPUT: 100-240V ~ 15A 50/60Hz', 26, 154);
+      psCtx.fillText('ULTRA STUDIO FULL-MODULAR PSU', 26, 190);
+      proceduralTex.psuLabel = new THREE.CanvasTexture(psuCanvas);
+    }
+
+    function createCpuIhsTexture(cpuPart) {
+      const c = document.createElement('canvas');
+      c.width = 256; c.height = 256;
+      const ctx = c.getContext('2d');
+      const grad = ctx.createLinearGradient(0, 0, 256, 256);
+      grad.addColorStop(0, '#f1f5f9');
+      grad.addColorStop(0.5, '#cbd5e1');
+      grad.addColorStop(1, '#94a3b8');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, 256, 256);
+
+      ctx.strokeStyle = 'rgba(15, 23, 42, 0.35)';
+      ctx.lineWidth = 4;
+      ctx.strokeRect(14, 14, 228, 228);
+
+      ctx.fillStyle = '#0f172a';
+      ctx.textAlign = 'center';
+      const isIntel = cpuPart.name.toLowerCase().includes('intel');
+      ctx.font = 'bold 26px Inter, sans-serif';
+      ctx.fillText(isIntel ? 'INTEL® CORE™' : 'AMD RYZEN™', 128, 78);
+
+      ctx.font = 'bold 21px monospace';
+      const shortModel = cpuPart.name.replace(/Intel Core |AMD Ryzen |AMD /gi, '').slice(0, 16);
+      ctx.fillText(shortModel, 128, 124);
+
+      ctx.font = '15px monospace';
+      ctx.fillStyle = '#334155';
+      ctx.fillText(`${cpuPart.socket} · ${cpuPart.tdp}W TDP`, 128, 164);
+      ctx.fillText('ULTRA STUDIO SILICON', 128, 198);
+
+      ctx.fillStyle = '#d97706';
+      ctx.beginPath(); ctx.moveTo(22, 234); ctx.lineTo(44, 234); ctx.lineTo(22, 212); ctx.closePath(); ctx.fill();
+
+      const tex = new THREE.CanvasTexture(c);
+      tex.anisotropy = 4;
+      return tex;
+    }
+
+    function updateAioOledScreen(force = false) {
+      if (!aioOledCanvas || !aioOledTexture) return;
+      const now = performance.now();
+      if (!force && now - lastOledUpdate < 400) return;
+      lastOledUpdate = now;
+
+      const ctx = aioOledCanvas.getContext('2d');
+      ctx.fillStyle = '#050811';
+      ctx.fillRect(0, 0, 256, 256);
+
+      ctx.strokeStyle = state.isPoweredOn ? '#06b6d4' : '#334155';
+      ctx.lineWidth = 10;
+      ctx.beginPath(); ctx.arc(128, 128, 114, 0, Math.PI * 2); ctx.stroke();
+
+      ctx.textAlign = 'center';
+      if (state.isPoweredOn) {
+        const cpu = state.installed.cpu;
+        const temp = cpu ? Math.round(33 + (cpu.tdp / 25) + Math.sin(now * 0.004) * 2) : 31;
+        const ghz = cpu ? (5.3 + Math.cos(now * 0.003) * 0.2).toFixed(1) : '4.5';
+        ctx.fillStyle = '#38bdf8';
+        ctx.font = 'bold 22px Inter, sans-serif';
+        ctx.fillText('LIQUID TEMP', 128, 82);
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'bold 58px monospace';
+        ctx.fillText(`${temp}°C`, 128, 144);
+        ctx.fillStyle = '#10b981';
+        ctx.font = 'bold 20px monospace';
+        ctx.fillText(`${ghz} GHz · 2850 RPM`, 128, 186);
+      } else {
+        ctx.fillStyle = '#64748b';
+        ctx.font = 'bold 24px Inter, sans-serif';
+        ctx.fillText('STANDBY', 128, 134);
+      }
+      aioOledTexture.needsUpdate = true;
+    }
+
+    function init3D() {
+      const container = document.getElementById('canvasContainer');
+      scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x050811);
+      scene.fog = new THREE.FogExp2(0x050811, 0.022);
+
+      camera = new THREE.PerspectiveCamera(40, container.clientWidth / container.clientHeight, 0.1, 100);
+      camera.position.set(5.6, 4.5, 7.0);
+
+      renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+      renderer.setSize(container.clientWidth, container.clientHeight);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      renderer.outputEncoding = THREE.sRGBEncoding;
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.15;
+      container.appendChild(renderer.domElement);
+
+      if (THREE.RoomEnvironment) {
+        const pmremGenerator = new THREE.PMREMGenerator(renderer);
+        scene.environment = pmremGenerator.fromScene(new THREE.RoomEnvironment(), 0.04).texture;
+      }
+
+      generateProceduralTextures();
+
+      controls = new THREE.OrbitControls(camera, renderer.domElement);
+      controls.enableDamping = true;
+      controls.dampingFactor = 0.07;
+      controls.minDistance = 1.5;
+      controls.maxDistance = 16;
+      controls.maxPolarAngle = Math.PI * 0.49;
+      controls.target.set(0, 2.25, 0);
+      controls.update();
+
+      // Studio 3-Point Lighting
+      scene.add(new THREE.AmbientLight(0xdbeafe, 0.38));
+
+      keyLight = new THREE.DirectionalLight(0xffffff, 1.35);
+      keyLight.position.set(6.5, 11.5, 8.5);
+      keyLight.castShadow = true;
+      keyLight.shadow.mapSize.set(2048, 2048);
+      keyLight.shadow.bias = -0.0005;
+      scene.add(keyLight);
+
+      rimLight = new THREE.DirectionalLight(0x38bdf8, 0.65);
+      rimLight.position.set(-7.5, 6.5, -6.0);
+      scene.add(rimLight);
+
+      const warmAccent = new THREE.DirectionalLight(0xfde68a, 0.25);
+      warmAccent.position.set(4.0, 2.0, -7.0);
+      scene.add(warmAccent);
+
+      caseLight = new THREE.PointLight(0x38bdf8, 0, 7.5);
+      caseLight.position.set(0.25, 2.85, 0.85);
+      scene.add(caseLight);
+
+      // Post-Processing Pipeline (EffectComposer + SSAO Contact Shadows + UnrealBloom)
+      setupPostProcessing(container.clientWidth, container.clientHeight);
+      applyGraphicsQuality(state.graphicsQuality);
+
+      buildOpenTestBench();
+      createCablePortNodes();
+
+      raycaster = new THREE.Raycaster();
+      mouse = new THREE.Vector2();
+
+      renderer.domElement.addEventListener('pointermove', onPointerMove);
+      renderer.domElement.addEventListener('pointerdown', onPointerDown);
+      window.addEventListener('resize', onWindowResize);
+    }
+
+    function setupPostProcessing(width, height) {
+      if (!THREE.EffectComposer) return;
+      composer = new THREE.EffectComposer(renderer);
+      const renderPass = new THREE.RenderPass(scene, camera);
+      composer.addPass(renderPass);
+
+      if (THREE.SSAOPass) {
+        ssaoPass = new THREE.SSAOPass(scene, camera, width, height);
+        ssaoPass.kernelRadius = 0.28;
+        ssaoPass.minDistance = 0.001;
+        ssaoPass.maxDistance = 0.08;
+        composer.addPass(ssaoPass);
+      }
+
+      if (THREE.UnrealBloomPass) {
+        bloomPass = new THREE.UnrealBloomPass(new THREE.Vector2(width, height), 0.38, 0.45, 0.88);
+        composer.addPass(bloomPass);
+      }
+    }
+
+    function applyGraphicsQuality(level) {
+      state.graphicsQuality = level;
+      document.querySelectorAll('.gfx-btn').forEach(b => {
+        const active = b.dataset.gfx === level;
+        b.className = active
+          ? 'gfx-btn px-2 py-0.5 rounded-lg text-[10px] font-extrabold bg-cyan-600 text-white shadow transition'
+          : 'gfx-btn px-2 py-0.5 rounded-lg text-[10px] font-bold text-slate-400 hover:text-white transition';
+      });
+
+      const badge = document.getElementById('gfxActiveBadge');
+      if (level === 'medium') {
+        renderer.setPixelRatio(1);
+        keyLight.shadow.mapSize.set(1024, 1024);
+        if (ssaoPass) ssaoPass.enabled = false;
+        if (bloomPass) bloomPass.enabled = false;
+        badge.textContent = 'PBR 표준 모드';
+      } else if (level === 'high') {
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+        keyLight.shadow.mapSize.set(2048, 2048);
+        if (ssaoPass) ssaoPass.enabled = false;
+        if (bloomPass) bloomPass.enabled = true;
+        badge.textContent = 'PBR + BLOOM';
+      } else {
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        keyLight.shadow.mapSize.set(2048, 2048);
+        if (ssaoPass) ssaoPass.enabled = true;
+        if (bloomPass) bloomPass.enabled = true;
+        badge.textContent = 'ULTRA 실사 (SSAO + BLOOM)';
+      }
+    }
+
+    /**
+     * Build Open Test Bench with Brass Standoffs, Rubber Grommets & Phillips Screws
+     */
+    function buildOpenTestBench() {
+      const desk = new THREE.Mesh(
+        new THREE.BoxGeometry(28, 0.5, 20),
+        new THREE.MeshStandardMaterial({ color: 0x0b111e, roughness: 0.72, metalness: 0.2 })
+      );
+      desk.position.y = -0.25;
+      desk.receiveShadow = true;
+      scene.add(desk);
+
+      const grid = new THREE.GridHelper(18, 36, 0x1e293b, 0x131c2e);
+      grid.position.y = 0.005;
+      scene.add(grid);
+
+      const benchGroup = new THREE.Group();
+      const blackAluMat = new THREE.MeshStandardMaterial({
+        color: 0x1e293b, metalness: 0.84, roughness: 0.26, roughnessMap: proceduralTex.brushed
+      });
+      const silverRailMat = new THREE.MeshStandardMaterial({
+        color: 0x94a3b8, metalness: 0.92, roughness: 0.2, roughnessMap: proceduralTex.brushed
+      });
+      const brassMat = new THREE.MeshStandardMaterial({ color: 0xd97706, metalness: 0.94, roughness: 0.16 });
+      const rubberMat = new THREE.MeshStandardMaterial({ color: 0x070a12, roughness: 0.92 });
+
+      [[-2.1, -0.95], [2.1, -0.95], [-2.1, 0.95], [2.1, 0.95]].forEach(([fx, fz]) => {
+        const foot = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.21, 0.08, 20), rubberMat);
+        foot.position.set(fx, 0.04, fz);
+        benchGroup.add(foot);
+      });
+
+      const basePlate = new THREE.Mesh(new THREE.BoxGeometry(4.65, 0.12, 2.2), blackAluMat);
+      basePlate.position.set(0, 0.14, 0);
+      basePlate.castShadow = true;
+      basePlate.receiveShadow = true;
+      benchGroup.add(basePlate);
+
+      [-1.08, 1.08].forEach(rz => {
+        const rail = new THREE.Mesh(new THREE.BoxGeometry(4.7, 0.07, 0.07), silverRailMat);
+        rail.position.set(0, 0.16, rz);
+        benchGroup.add(rail);
+      });
+
+      [[-1.92, -0.98], [1.72, -0.98]].forEach(([px, pz]) => {
+        const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.14, 4.42, 0.14), silverRailMat);
+        pillar.position.set(px, 2.38, pz);
+        pillar.castShadow = true;
+        benchGroup.add(pillar);
+      });
+
+      [0.95, 4.48].forEach(py => {
+        const bar = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.12, 0.12), blackAluMat);
+        bar.position.set(-0.1, py, -0.98);
+        benchGroup.add(bar);
+      });
+
+      const tray = new THREE.Mesh(new THREE.BoxGeometry(3.62, 3.38, 0.06), blackAluMat);
+      tray.position.set(-0.1, 2.75, -0.98);
+      tray.receiveShadow = true;
+      benchGroup.add(tray);
+
+      // Rubber Cable Routing Grommets on Motherboard Tray (Used for Tidy 90-degree Cable Routing)
+      [[0.95, 3.05], [0.95, 1.85], [-1.32, 4.22]].forEach(([gx, gy]) => {
+        const grommet = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.56, 0.08), rubberMat);
+        grommet.position.set(gx, gy, -0.96);
+        benchGroup.add(grommet);
+      });
+
+      // 9 Brass Motherboard Standoffs
+      [[-1.45, 1.65], [-0.45, 1.65], [0.55, 1.65],
+       [-1.45, 2.85], [-0.45, 2.85], [0.55, 2.85],
+       [-1.45, 4.05], [-0.45, 4.05], [0.55, 4.05]].forEach(([sx, sy]) => {
+        const standoff = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.06, 6), brassMat);
+        standoff.rotation.x = Math.PI / 2;
+        standoff.position.set(sx, sy, -0.93);
+        benchGroup.add(standoff);
+      });
+
+      // Front Aluminum Power/Reset Switch Control Pod
+      const ioPod = new THREE.Mesh(new THREE.BoxGeometry(1.35, 0.24, 0.34), blackAluMat);
+      ioPod.position.set(1.42, 0.30, 0.78);
+      const pwrBtn = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.06, 0.06, 0.04, 20),
+        new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0284c7, emissiveIntensity: 0.7 })
+      );
+      pwrBtn.position.set(1.15, 0.43, 0.78);
+      const rstBtn = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.04, 16), silverRailMat);
+      rstBtn.position.set(1.38, 0.43, 0.78);
+      benchGroup.add(ioPod, pwrBtn, rstBtn);
+
+      scene.add(benchGroup);
+    }
+
+    function createCablePortNodes() {
+      const ports = [
+        { id: 'port_psu_atx', tag: 'PSU · ATX 24P', pos: [-0.75, 0.78, 0.65], req: 'psu', color: 0x38bdf8 },
+        { id: 'port_mb_atx', tag: '보드 · ATX 24P', pos: [0.72, 3.05, -0.75], req: 'motherboard', color: 0x38bdf8 },
+
+        { id: 'port_psu_cpu', tag: 'PSU · CPU 8P', pos: [-1.15, 0.85, 0.45], req: 'psu', color: 0xf59e0b },
+        { id: 'port_mb_cpu', tag: '보드 · CPU 8P', pos: [-1.32, 4.05, -0.78], req: 'motherboard', color: 0xf59e0b },
+
+        { id: 'port_psu_gpu', tag: 'PSU · GPU PCIe', pos: [-0.65, 0.55, 0.78], req: 'psu', color: 0x10b981 },
+        { id: 'port_gpu_pwr', tag: '글카 · GPU PCIe', pos: [0.35, 2.25, 0.22], req: 'gpu', color: 0x10b981 },
+
+        { id: 'port_mb_io', tag: '보드 · SATA/IO', pos: [0.45, 1.55, -0.75], req: 'motherboard', color: 0xa855f7 },
+        { id: 'port_storage_io', tag: 'SSD · DATA/PWR', pos: [1.38, 1.95, -0.78], req: 'storage', color: 0xa855f7 }
+      ];
+
+      ports.forEach(p => {
+        const group = new THREE.Group();
+        group.position.set(...p.pos);
+
+        const sphere = new THREE.Mesh(
+          new THREE.SphereGeometry(0.16, 20, 20),
+          new THREE.MeshStandardMaterial({ color: p.color, emissive: p.color, emissiveIntensity: 0.85, roughness: 0.2 })
+        );
+        const halo = new THREE.Mesh(
+          new THREE.TorusGeometry(0.23, 0.025, 12, 24),
+          new THREE.MeshBasicMaterial({ color: 0xffffff })
+        );
+        group.add(sphere, halo);
+        group.visible = false;
+
+        sphere.userData = { interactType: 'port', portId: p.id, tag: p.tag, reqPart: p.req };
+        scene.add(group);
+        portMeshes[p.id] = { group, sphere, tag: p.tag, baseColor: p.color };
+      });
+    }
+
+    /**
+     * ============================================================================
+     * 5. CONTEXT-SENSITIVE HITBOX GENERATOR (ZERO OVERLAP BUG!)
+     * ============================================================================
+     */
+    function rebuildContextHitboxes() {
+      contextHitboxes.forEach(hb => scene.remove(hb));
+      contextHitboxes = [];
+
+      const part = PARTS_DB.find(p => p.id === state.selectedPartId);
+      if (!part) return;
+
+      Object.values(portMeshes).forEach(pm => { pm.group.visible = false; });
+
+      if (part.category === 'cable') {
+        [part.fromPort, part.toPort].forEach(pid => {
+          const pm = portMeshes[pid];
+          if (pm) {
+            pm.group.visible = true;
+            const isStart = state.pendingCableStartPort === pid;
+            pm.sphere.scale.setScalar(isStart ? 1.45 : 1.15);
+            pm.sphere.material.color.setHex(isStart ? 0x10b981 : pm.baseColor);
+          }
+        });
+        return;
+      }
+
+      if (part.category === 'ram') {
+        const slotNames = ['1번 슬롯 (A1)', '2번 슬롯 (A2 · 듀얼추천)', '3번 슬롯 (B1)', '4번 슬롯 (B2 · 듀얼추천)'];
+        for (let i = 0; i < 4; i++) {
+          const xPos = -0.02 + i * 0.13;
+          const valid = Boolean(state.installed.motherboard && state.installed.motherboard.ramType === part.ramType);
+          const occupied = state.installed.ramSlots[i];
+          const hb = createTargetHitboxMesh(
+            [0.10, 1.36, 0.34],
+            [xPos, 3.35, -0.72],
+            valid ? 0x10b981 : 0xef4444,
+            occupied ? `${slotNames[i]} [장착됨: ${occupied.name}]` : `${slotNames[i]} - 클릭하여 장착`,
+            { interactType: 'ram_slot', slotIndex: i }
+          );
+          scene.add(hb);
+          contextHitboxes.push(hb);
+        }
+        return;
+      }
+
+      if (part.category === 'fan') {
+        if (!state.installed.case) return;
+        FAN_SLOTS_CONFIG.forEach(fCfg => {
+          const existing = state.installed.fans[fCfg.id];
+          const dirLabel = state.fanDirection === 'intake' ? '❄️ 흡기(Intake)' : '🔥 배기(Exhaust)';
+          const hb = createTargetHitboxMesh(
+            fCfg.rot[2] !== 0 ? [0.22, 0.95, 0.95] : [0.95, 0.22, 0.95],
+            fCfg.pos,
+            existing ? 0x38bdf8 : 0x10b981,
+            existing
+              ? `${fCfg.label} [장착됨: ${existing.direction === 'intake' ? '흡기' : '배기'} · 클릭 시 교체]`
+              : `${fCfg.label} → [${dirLabel}] 방향으로 장착`,
+            { interactType: 'fan_slot', fanSlotId: fCfg.id }
+          );
+          scene.add(hb);
+          contextHitboxes.push(hb);
+        });
+        return;
+      }
+
+      const singleConfigs = {
+        motherboard: { size: [2.5, 2.8, 0.25], pos: [-0.45, 2.85, -0.88], label: '메인보드 스탠드오프 마운트' },
+        cpu: { size: [0.75, 0.75, 0.25], pos: [-0.65, 3.35, -0.78], label: '메인보드 CPU 소켓' },
+        cooler: { size: [1.25, 1.25, 0.85], pos: [-0.65, 3.35, -0.45], label: 'CPU 쿨러 히트싱크/워터블록 마운트' },
+        gpu: { size: [2.85, 0.55, 1.15], pos: [-0.55, 2.08, -0.35], label: 'PCIe x16 그래픽카드 슬롯' },
+        storage: { size: [0.75, 1.05, 0.28], pos: [1.45, 2.35, -0.86], label: 'M.2 / SATA 스토리지 베이' },
+        psu: { size: [1.55, 0.92, 1.55], pos: [-1.45, 0.62, 0.0], label: '하단 파워서플라이 (PSU) 베이' },
+        case: { size: [4.85, 4.75, 2.35], pos: [0, 2.45, 0], label: '오픈 벤치 외부 PC 케이스 결합' }
+      };
+
+      const cfg = singleConfigs[part.category];
+      if (!cfg) return;
+
+      const check = validateInstallation(part.category, part);
+      const hb = createTargetHitboxMesh(
+        cfg.size,
+        cfg.pos,
+        check.ok ? 0x10b981 : 0xef4444,
+        check.ok ? `✅ ${cfg.label} (클릭하여 장착)` : check.msg,
+        { interactType: 'single_slot', slotId: part.category }
+      );
+      scene.add(hb);
+      contextHitboxes.push(hb);
+    }
+
+    function createTargetHitboxMesh(size, pos, colorHex, labelText, userDataObj) {
+      const geo = new THREE.BoxGeometry(...size);
+      const mat = new THREE.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 0.26, depthWrite: false });
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.position.set(...pos);
+
+      const edges = new THREE.EdgesGeometry(geo);
+      const line = new THREE.LineSegments(edges, new THREE.LineBasicMaterial({ color: colorHex, transparent: true, opacity: 0.95 }));
+      mesh.add(line);
+
+      mesh.userData = { ...userDataObj, label: labelText, baseColor: colorHex };
+      return mesh;
+    }
+
+    /**
+     * ============================================================================
+     * 6. MODEL-ACCURATE 3D MESH BUILDERS (DISTINCT ARCHETYPES FOR EVERY MODEL)
+     * ============================================================================
+     */
+    function spawnPartMesh(slotKey, part, extraIndex = null) {
+      const steelMat = new THREE.MeshStandardMaterial({ color: 0xd1d5db, metalness: 0.92, roughness: 0.2, roughnessMap: proceduralTex.brushed });
+      const copperMat = new THREE.MeshStandardMaterial({ color: 0xd97706, metalness: 0.94, roughness: 0.18 });
+      const goldMat = new THREE.MeshStandardMaterial({ color: 0xfbbf24, metalness: 0.96, roughness: 0.15 });
+      const darkPlasticMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.55, metalness: 0.15 });
+
+      // 1. INDIVIDUAL RAM STICKS
+      if (slotKey === 'ram') {
+        if (installedMeshes.ramSlots[extraIndex]) scene.remove(installedMeshes.ramSlots[extraIndex]);
+        const stickGroup = new THREE.Group();
+
+        const pcbColor = part.name.includes('Samsung') ? 0x15803d : 0x0f172a;
+        const pcb = new THREE.Mesh(new THREE.BoxGeometry(0.025, 1.32, 0.24), new THREE.MeshStandardMaterial({ color: pcbColor, roughness: 0.45 }));
+        const goldEdge = new THREE.Mesh(new THREE.BoxGeometry(0.028, 1.26, 0.035), goldMat);
+        goldEdge.position.z = -0.11;
+        stickGroup.add(pcb, goldEdge);
+
+        const isBudgetBare = part.name.includes('순정') || part.name.includes('Micron');
+        if (isBudgetBare) {
+          for (let c = 0; c < 8; c++) {
+            const cy = -0.52 + c * 0.148;
+            [-0.018, 0.018].forEach(cx => {
+              const chip = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.10, 0.075), darkPlasticMat);
+              chip.position.set(cx, cy, 0.01);
+              stickGroup.add(chip);
+            });
+          }
+        } else {
+          const hsMat = new THREE.MeshStandardMaterial({ color: part.color, metalness: 0.85, roughness: 0.22, roughnessMap: proceduralTex.brushed });
+          [-0.028, 0.028].forEach(hx => {
+            const plate = new THREE.Mesh(new THREE.BoxGeometry(0.026, 1.33, 0.23), hsMat);
+            plate.position.x = hx;
+            stickGroup.add(plate);
+            for (let g = -0.45; g <= 0.45; g += 0.3) {
+              const fin = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.16, 0.14), steelMat);
+              fin.position.set(hx * 1.05, g, 0.03);
+              stickGroup.add(fin);
+            }
+          });
+        }
+
+        if (part.rgb) {
+          const rgbMat = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0x000000, emissiveIntensity: 0, roughness: 0.2 });
+          rgbMaterials.push(rgbMat);
+          const diffuser = new THREE.Mesh(new THREE.BoxGeometry(0.078, 1.31, 0.055), rgbMat);
+          diffuser.position.z = 0.138;
+          stickGroup.add(diffuser);
+        }
+
+        stickGroup.position.set(-0.02 + extraIndex * 0.13, 3.35, -0.73);
+        scene.add(stickGroup);
+        installedMeshes.ramSlots[extraIndex] = stickGroup;
+        return;
+      }
+
+      // 2. CASE FANS
+      if (slotKey === 'fan') {
+        const fCfg = FAN_SLOTS_CONFIG.find(f => f.id === extraIndex);
+        if (!fCfg) return;
+        if (installedMeshes.fans[extraIndex]) scene.remove(installedMeshes.fans[extraIndex]);
+
+        const dir = state.fanDirection;
+        const fanGroup = new THREE.Group();
+        fanGroup.position.set(...fCfg.pos);
+        fanGroup.rotation.set(...fCfg.rot);
+
+        const frameMat = new THREE.MeshStandardMaterial({ color: part.color, roughness: 0.38, metalness: 0.45 });
+        const ringOuter = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, 0.14, 32, 1, true), frameMat);
+        ringOuter.material.side = THREE.DoubleSide;
+        fanGroup.add(ringOuter);
+
+        [[-0.36, -0.36], [0.36, -0.36], [-0.36, 0.36], [0.36, 0.36]].forEach(([ex, ez]) => {
+          const ear = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.13, 0.16), frameMat);
+          ear.position.set(ex, 0, ez);
+          const pad = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.145, 0.17), darkPlasticMat);
+          pad.position.set(ex, 0, ez);
+          fanGroup.add(ear, pad);
+        });
+
+        if (part.rgb) {
+          const ringMat = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0x000000, emissiveIntensity: 0 });
+          rgbMaterials.push(ringMat);
+          const rgbRing = new THREE.Mesh(new THREE.TorusGeometry(0.43, 0.018, 10, 36), ringMat);
+          rgbRing.rotation.x = Math.PI / 2;
+          rgbRing.position.y = 0.065;
+          fanGroup.add(rgbRing);
+        }
+
+        const blades = createFanBlades(0.40, part.bladeColor || part.color, 9);
+        fanGroup.add(blades);
+        animatedFans.push({ mesh: blades, axis: 'y', dirSign: dir === 'intake' ? 1 : -1 });
+
+        const arrowColor = dir === 'intake' ? 0x38bdf8 : 0xf97316;
+        const arrowGroup = new THREE.Group();
+        const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.32, 12), new THREE.MeshBasicMaterial({ color: arrowColor }));
+        const cone = new THREE.Mesh(new THREE.ConeGeometry(0.075, 0.17, 14), new THREE.MeshBasicMaterial({ color: arrowColor }));
+        cone.position.y = 0.21;
+        arrowGroup.add(shaft, cone);
+        if (fCfg.id.startsWith('front') || fCfg.id.startsWith('top')) arrowGroup.rotation.z = dir === 'intake' ? 0 : Math.PI;
+        else arrowGroup.rotation.z = dir === 'intake' ? Math.PI : 0;
+        fanGroup.add(arrowGroup);
+
+        scene.add(fanGroup);
+        installedMeshes.fans[extraIndex] = fanGroup;
+        return;
+      }
+
+      if (installedMeshes[slotKey]) {
+        scene.remove(installedMeshes[slotKey]);
+        delete installedMeshes[slotKey];
+      }
+
+      const group = new THREE.Group();
+
+      // 3. MOTHERBOARDS (Distinct Visual Styles: ROG Black, White/Silver, TUF Tactical, Legacy Blue/Green)
+      if (slotKey === 'motherboard') {
+        const isMatx = part.formFactor === 'mATX';
+        const mbH = isMatx ? 2.25 : 2.75;
+        const style = part.visualStyle || 'rog_black';
+
+        const pcbMat = new THREE.MeshStandardMaterial({
+          color: part.color,
+          map: proceduralTex.pcb,
+          normalMap: proceduralTex.pcbNormal,
+          normalScale: new THREE.Vector2(0.55, 0.55),
+          roughness: 0.38,
+          metalness: 0.32
+        });
+        const pcb = new THREE.Mesh(new THREE.BoxGeometry(2.42, mbH, 0.075), pcbMat);
+        pcb.castShadow = true;
+        pcb.receiveShadow = true;
+        group.add(pcb);
+
+        const heatsinkMat = new THREE.MeshStandardMaterial({
+          color: style === 'white_silver' ? 0xf8fafc : part.accent,
+          metalness: 0.86,
+          roughness: 0.22,
+          roughnessMap: proceduralTex.brushed
+        });
+
+        // VRM Heatsinks + Fin Grooves
+        const vrmTop = new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.26, 0.22), heatsinkMat);
+        vrmTop.position.set(-0.32, mbH * 0.38, 0.12);
+        group.add(vrmTop);
+        for (let f = -0.82; f <= 0.18; f += 0.11) {
+          const fin = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.27, 0.25), steelMat);
+          fin.position.set(f, mbH * 0.38, 0.13);
+          group.add(fin);
+        }
+
+        // Full I/O Armor Shroud (ROG / White / TUF)
+        if (style !== 'legacy_green' && style !== 'legacy_blue') {
+          const ioBodyMat = style === 'white_silver'
+            ? new THREE.MeshStandardMaterial({ color: 0xf1f5f9, metalness: 0.65, roughness: 0.25 })
+            : darkPlasticMat;
+          const ioShroud = new THREE.Mesh(new THREE.BoxGeometry(0.38, 1.18, 0.28), ioBodyMat);
+          ioShroud.position.set(-1.02, 0.42, 0.15);
+          group.add(ioShroud);
+
+          if (style === 'rog_black' || style === 'white_silver') {
+            const ioRgbMat = new THREE.MeshStandardMaterial({ color: part.accent, emissive: 0x000000, emissiveIntensity: 0 });
+            rgbMaterials.push(ioRgbMat);
+            const emblem = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.55, 0.04), ioRgbMat);
+            emblem.position.set(-1.02, 0.42, 0.295);
+            group.add(emblem);
+          }
+        }
+
+        // VRM Chokes & Solid Capacitors + Phillips Screws
+        for (let i = 0; i < 8; i++) {
+          const cy = 0.05 + i * 0.12;
+          const choke = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 0.07), darkPlasticMat);
+          choke.position.set(-0.74, cy, 0.07);
+          const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.026, 0.08, 12), steelMat);
+          cap.rotation.x = Math.PI / 2;
+          cap.position.set(-0.64, cy, 0.075);
+          group.add(choke, cap);
+        }
+
+        // Socket & ILM
+        const socketBase = new THREE.Mesh(new THREE.BoxGeometry(0.64, 0.64, 0.045), darkPlasticMat);
+        socketBase.position.set(-0.20, 0.50, 0.055);
+        const ilmFrame = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.66, 0.03), steelMat);
+        ilmFrame.position.set(-0.20, 0.50, 0.08);
+        group.add(socketBase, ilmFrame);
+
+        // 4 DIMM Slots
+        for (let i = 0; i < 4; i++) {
+          const dx = 0.43 + i * 0.13;
+          const dimm = new THREE.Mesh(
+            new THREE.BoxGeometry(0.065, 1.32, 0.09),
+            new THREE.MeshStandardMaterial({ color: style === 'white_silver' ? 0xcbd5e1 : (i % 2 === 1 ? 0x334155 : 0x1e293b), roughness: 0.5 })
+          );
+          dimm.position.set(dx, 0.50, 0.075);
+          group.add(dimm);
+        }
+
+        // Steel PCIe x16 Armor + M.2 & PCH Heatsinks
+        const pcieArmor = new THREE.Mesh(new THREE.BoxGeometry(1.52, 0.11, 0.11), steelMat);
+        pcieArmor.position.set(-0.24, -0.58, 0.085);
+        const m2Sink = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.24, 0.08), heatsinkMat);
+        m2Sink.position.set(-0.28, -0.26, 0.075);
+        const pchSink = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.62, 0.11), heatsinkMat);
+        pchSink.position.set(0.62, -0.78, 0.085);
+        group.add(pcieArmor, m2Sink, pchSink);
+
+        group.position.set(-0.45, 2.85, -0.90);
+      }
+
+      // 4. CPU
+      else if (slotKey === 'cpu') {
+        const subColor = part.name.toLowerCase().includes('intel') ? 0x0369a1 : 0x15803d;
+        const substrate = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.54, 0.032), new THREE.MeshStandardMaterial({ color: subColor, roughness: 0.42 }));
+        const goldPins = new THREE.Mesh(new THREE.BoxGeometry(0.50, 0.50, 0.015), goldMat);
+        goldPins.position.z = -0.015;
+        group.add(substrate, goldPins);
+
+        const ihsTex = createCpuIhsTexture(part);
+        const ihsMat = new THREE.MeshStandardMaterial({ map: ihsTex, metalness: 0.9, roughness: 0.2 });
+        const isLgaRect = part.socket === 'LGA1700' || part.socket === 'LGA1851';
+        const ihsMain = new THREE.Mesh(new THREE.BoxGeometry(isLgaRect ? 0.40 : 0.44, isLgaRect ? 0.47 : 0.44, 0.045), ihsMat);
+        ihsMain.position.z = 0.032;
+        group.add(ihsMain);
+
+        if (part.socket === 'AM5') {
+          [[-0.22, 0], [0.22, 0], [0, -0.22], [0, 0.22]].forEach(([tx, ty]) => {
+            const tab = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 0.042), ihsMat);
+            tab.position.set(tx, ty, 0.03);
+            group.add(tab);
+          });
+        }
+        group.position.set(-0.65, 3.35, -0.82);
+      }
+
+      // 5. CPU COOLERS (MODEL-ACCURATE VISUAL ARCHETYPES)
+      else if (slotKey === 'cooler') {
+        const style = part.visualStyle || 'deepcool_matrix';
+
+        if (style === 'stock_radial') {
+          const copperCore = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.36, 24), copperMat);
+          copperCore.rotation.x = Math.PI / 2;
+          group.add(copperCore);
+          for (let f = 0; f < 36; f++) {
+            const a = (f / 36) * Math.PI * 2;
+            const fin = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.015, 0.32), steelMat);
+            fin.position.set(Math.cos(a) * 0.31, Math.sin(a) * 0.31, 0);
+            fin.rotation.z = a;
+            group.add(fin);
+          }
+          const fan = createFanBlades(0.39, 0x0f172a, 9);
+          fan.rotation.x = Math.PI / 2;
+          fan.position.z = 0.20;
+          animatedFans.push({ mesh: fan, axis: 'y', dirSign: 1 });
+          group.add(fan);
+          group.position.set(-0.65, 3.35, -0.60);
+        }
+        else if (part.coolerType === 'air_single' || part.coolerType === 'air_dual') {
+          const isDual = part.coolerType === 'air_dual';
+          const coldplate = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.52, 0.08), copperMat);
+          coldplate.position.z = -0.38;
+          group.add(coldplate);
+
+          // 6 Copper Heatpipes
+          [-0.18, -0.11, -0.04, 0.04, 0.11, 0.18].forEach(hy => {
+            const pipeCurve = new THREE.CatmullRomCurve3([
+              new THREE.Vector3(isDual ? -0.24 : 0, hy, 0.38),
+              new THREE.Vector3(isDual ? -0.24 : 0, hy, -0.36),
+              new THREE.Vector3(0.0, hy, -0.40),
+              new THREE.Vector3(isDual ? 0.24 : 0.05, hy, -0.36),
+              new THREE.Vector3(isDual ? 0.24 : 0.05, hy, 0.38)
+            ]);
+            group.add(new THREE.Mesh(new THREE.TubeGeometry(pipeCurve, 24, 0.022, 10, false), copperMat));
+          });
+
+          const finMat = style === 'noctua_classic'
+            ? steelMat
+            : new THREE.MeshStandardMaterial({ color: part.color, metalness: 0.82, roughness: 0.28 });
+
+          const towers = isDual ? [-0.24, 0.24] : [0.0];
+          towers.forEach(tx => {
+            for (let zf = -0.22; zf <= 0.34; zf += 0.025) {
+              const fin = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.96, 0.008), finMat);
+              fin.position.set(tx, 0, zf);
+              group.add(fin);
+            }
+            // Top Cover Plate (Noctua exposed silver caps vs DeepCool/Thermalright Matrix Cover)
+            if (style !== 'noctua_classic') {
+              const topCap = new THREE.Mesh(
+                new THREE.BoxGeometry(0.36, 0.98, 0.04),
+                new THREE.MeshStandardMaterial({ color: part.color, roughness: 0.25, metalness: 0.7 })
+              );
+              topCap.position.set(tx, 0, 0.37);
+              group.add(topCap);
+            }
+          });
+
+          const fanPositions = isDual ? [0.0, 0.44] : [0.22];
+          const frameCol = style === 'noctua_classic' ? 0xd6c7b2 : part.color;
+          const bladeCol = style === 'noctua_classic' ? 0x5c3a21 : (part.color === 0xf1f5f9 ? 0xe2e8f0 : 0x0f172a);
+
+          fanPositions.forEach(fx => {
+            const fanShroud = new THREE.Mesh(
+              new THREE.BoxGeometry(0.12, 0.92, 0.85),
+              new THREE.MeshStandardMaterial({ color: frameCol, roughness: 0.4 })
+            );
+            fanShroud.position.set(fx, 0, 0.05);
+            const fan = createFanBlades(0.41, bladeCol, 9);
+            fan.rotation.z = Math.PI / 2;
+            fan.position.set(fx, 0, 0.05);
+            animatedFans.push({ mesh: fan, axis: 'x', dirSign: 1 });
+            group.add(fanShroud, fan);
+          });
+
+          group.position.set(-0.65, 3.35, -0.38);
+        }
+        else {
+          // AIO Liquid Cooler (Kraken Circular vs ROG Ryujin Square OLED)
+          const isSquarePump = style === 'aio_ryujin';
+          const pumpGeo = isSquarePump
+            ? new THREE.BoxGeometry(0.76, 0.76, 0.30)
+            : new THREE.CylinderGeometry(0.36, 0.39, 0.30, 32);
+          const pumpBody = new THREE.Mesh(
+            pumpGeo,
+            new THREE.MeshStandardMaterial({ color: part.color, metalness: 0.78, roughness: 0.22 })
+          );
+          if (!isSquarePump) pumpBody.rotation.x = Math.PI / 2;
+          pumpBody.position.set(-0.65, 3.35, -0.63);
+          group.add(pumpBody);
+
+          aioOledCanvas = document.createElement('canvas');
+          aioOledCanvas.width = 256; aioOledCanvas.height = 256;
+          aioOledTexture = new THREE.CanvasTexture(aioOledCanvas);
+          updateAioOledScreen(true);
+
+          const oledGeo = isSquarePump ? new THREE.PlaneGeometry(0.62, 0.62) : new THREE.CircleGeometry(0.31, 32);
+          const oledDisc = new THREE.Mesh(oledGeo, new THREE.MeshBasicMaterial({ map: aioOledTexture }));
+          oledDisc.position.set(-0.65, 3.35, -0.476);
+          group.add(oledDisc);
+
+          const rgbMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x000000, emissiveIntensity: 0 });
+          rgbMaterials.push(rgbMat);
+          const ringGeo = isSquarePump ? new THREE.BoxGeometry(0.78, 0.78, 0.03) : new THREE.TorusGeometry(0.34, 0.022, 12, 32);
+          const ring = new THREE.Mesh(ringGeo, rgbMat);
+          ring.position.set(-0.65, 3.35, -0.485);
+          group.add(ring);
+
+          const is360 = part.coolerType === 'aio_360';
+          const radLen = is360 ? 3.55 : 2.45;
+          const radFrame = new THREE.Mesh(
+            new THREE.BoxGeometry(radLen, 0.22, 1.15),
+            new THREE.MeshStandardMaterial({ color: part.color, metalness: 0.7, roughness: 0.35 })
+          );
+          radFrame.position.set(0.1, 4.48, 0);
+          group.add(radFrame);
+
+          const finCore = new THREE.Mesh(
+            new THREE.BoxGeometry(radLen - 0.25, 0.16, 1.04),
+            new THREE.MeshStandardMaterial({ color: 0x475569, map: proceduralTex.hexMesh, metalness: 0.8, roughness: 0.3 })
+          );
+          finCore.position.set(0.1, 4.48, 0);
+          group.add(finCore);
+
+          const radFanCount = is360 ? 3 : 2;
+          for (let rf = 0; rf < radFanCount; rf++) {
+            const rx = 0.1 - (radFanCount - 1) * 0.56 + rf * 1.12;
+            const rfBlades = createFanBlades(0.42, part.color, 9);
+            rfBlades.position.set(rx, 4.31, 0);
+            animatedFans.push({ mesh: rfBlades, axis: 'y', dirSign: -1 });
+            group.add(rfBlades);
+          }
+
+          const braidMat = new THREE.MeshStandardMaterial({ color: part.color === 0xf1f5f9 ? 0xe2e8f0 : 0x1e293b, map: proceduralTex.braid, roughness: 0.65 });
+          [-0.08, 0.08].forEach((offset, idx) => {
+            const curve = new THREE.CatmullRomCurve3([
+              new THREE.Vector3(-0.32, 3.32 + offset, -0.58),
+              new THREE.Vector3(0.35 + idx * 0.15, 3.75, -0.25 + offset),
+              new THREE.Vector3(1.15 + idx * 0.15, 4.42, -0.15 + offset)
+            ]);
+            group.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 28, 0.044, 12, false), braidMat));
+          });
+        }
+      }
+
+      // 6. GRAPHICS CARDS (6 DISTINCT MODEL-ACCURATE VISUAL ARCHETYPES)
+      else if (slotKey === 'gpu') {
+        const len = part.length || 2.85;
+        const style = part.visualStyle || 'rog_strix';
+
+        // Chrome I/O Bracket + Gold-plated HDMI/DP Ports
+        const ioBracket = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.92, 0.16), steelMat);
+        ioBracket.position.set(-len / 2 - 0.02, -0.18, 0.45);
+        group.add(ioBracket);
+        for (let p = 0; p < 4; p++) {
+          const dpPort = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.04, 0.11), goldMat);
+          dpPort.position.set(-len / 2 - 0.03, -0.35 + p * 0.14, 0.45);
+          group.add(dpPort);
+        }
+
+        // PCB & Backplate
+        const gpuPcb = new THREE.Mesh(new THREE.BoxGeometry(len - 0.08, 0.045, 0.98), new THREE.MeshStandardMaterial({ color: 0x090d16, map: proceduralTex.pcb, roughness: 0.4 }));
+        gpuPcb.position.y = 0.15;
+        group.add(gpuPcb);
+
+        const bpColor = style === 'aero_white' ? 0xf8fafc : style === 'founders' ? 0x334155 : 0x94a3b8;
+        const backplate = new THREE.Mesh(
+          new THREE.BoxGeometry(len - 0.04, 0.035, 1.02),
+          new THREE.MeshStandardMaterial({ color: bpColor, metalness: 0.88, roughness: 0.22, roughnessMap: proceduralTex.brushed })
+        );
+        backplate.position.y = 0.195;
+        group.add(backplate);
+
+        // Exposed Heatsink Fin Stack
+        const finBlock = new THREE.Mesh(
+          new THREE.BoxGeometry(len - 0.14, 0.22, 0.96),
+          new THREE.MeshStandardMaterial({ color: 0xcbd5e1, map: proceduralTex.hexMesh, metalness: 0.88, roughness: 0.25 })
+        );
+        finBlock.position.y = 0.01;
+        group.add(finBlock);
+
+        // Copper Heatpipes
+        [-0.04, 0.05].forEach(hy => {
+          const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, len - 0.16, 12), copperMat);
+          pipe.rotation.z = Math.PI / 2;
+          pipe.position.set(0, hy, 0.50);
+          group.add(pipe);
+        });
+
+        // Main Shroud Body (Distinct Shapes per Archetype)
+        const shroudMat = new THREE.MeshStandardMaterial({ color: part.color, metalness: 0.78, roughness: 0.24, roughnessMap: proceduralTex.brushed });
+        const accentMat = new THREE.MeshStandardMaterial({ color: part.accent || 0x38bdf8, metalness: 0.85, roughness: 0.2 });
+
+        const shroud = new THREE.Mesh(new THREE.BoxGeometry(len, 0.14, 1.08), shroudMat);
+        shroud.position.y = -0.14;
+        shroud.castShadow = true;
+        group.add(shroud);
+
+        if (style === 'founders') {
+          // Signature Silver/Gunmetal X-Frame Bezel on Side Edge
+          const xTrim = new THREE.Mesh(new THREE.BoxGeometry(len * 0.96, 0.28, 0.04), accentMat);
+          xTrim.position.set(0, -0.02, 0.545);
+          group.add(xTrim);
+        } else if (style === 'msi_suprim') {
+          // Gold Chamfered Trim Rails
+          [-0.08, -0.19].forEach(ty => {
+            const goldRail = new THREE.Mesh(new THREE.BoxGeometry(len * 0.94, 0.025, 0.04), goldMat);
+            goldRail.position.set(0, ty, 0.55);
+            group.add(goldRail);
+          });
+        } else if (style === 'radeon_nitro') {
+          // Crimson Red Signature Radeon Stripe
+          const redStripe = new THREE.Mesh(new THREE.BoxGeometry(len * 0.90, 0.04, 0.04), accentMat);
+          redStripe.position.set(0, -0.04, 0.545);
+          group.add(redStripe);
+        }
+
+        const fans = style === 'compact_single' ? 1 : (len > 2.65 && style !== 'founders' ? 3 : 2);
+        for (let i = 0; i < fans; i++) {
+          const fx = fans === 1 ? 0 : -len * 0.31 + i * ((len * 0.62) / (fans - 1));
+          const barrierRing = new THREE.Mesh(new THREE.TorusGeometry(0.37, 0.02, 10, 28), shroudMat);
+          barrierRing.rotation.x = Math.PI / 2;
+          barrierRing.position.set(fx, -0.21, 0);
+
+          const f = createFanBlades(0.36, style === 'aero_white' ? 0xf8fafc : 0x0f172a, 9);
+          f.position.set(fx, -0.20, 0);
+          animatedFans.push({ mesh: f, axis: 'y', dirSign: 1 });
+          group.add(barrierRing, f);
+        }
+
+        if (part.rgb) {
+          const rgbMat = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0x000000, emissiveIntensity: 0 });
+          rgbMaterials.push(rgbMat);
+          const bar = new THREE.Mesh(new THREE.BoxGeometry(len * 0.84, 0.048, 0.038), rgbMat);
+          bar.position.set(0, -0.13, 0.555);
+          group.add(bar);
+        }
+
+        group.position.set(-1.95 + len / 2, 2.08, -0.35);
+      }
+
+      // 7. STORAGE
+      else if (slotKey === 'storage') {
+        const isNvme = part.series === 'NVMe M.2';
+        if (isNvme) {
+          const pcb = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.88, 0.03), new THREE.MeshStandardMaterial({ color: 0x090d16, roughness: 0.4 }));
+          const goldKey = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.05, 0.034), goldMat);
+          goldKey.position.y = -0.43;
+          const ctrl = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.14, 0.042), steelMat);
+          ctrl.position.set(0, -0.24, 0.01);
+          const nand1 = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.22, 0.042), darkPlasticMat);
+          nand1.position.set(0, 0.02, 0.01);
+          const nand2 = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.22, 0.042), darkPlasticMat);
+          nand2.position.set(0, 0.28, 0.01);
+          group.add(pcb, goldKey, ctrl, nand1, nand2);
+        } else {
+          const chassis = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.94, 0.11), new THREE.MeshStandardMaterial({ color: part.color, metalness: 0.82, roughness: 0.25 }));
+          const sticker = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.68, 0.116), new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.35 }));
+          group.add(chassis, sticker);
+        }
+        group.position.set(1.45, 2.35, -0.90);
+      }
+
+      // 8. POWER SUPPLY
+      else if (slotKey === 'psu') {
+        const psuMat = new THREE.MeshStandardMaterial({ color: part.color, metalness: 0.78, roughness: 0.3, roughnessMap: proceduralTex.brushed });
+        const box = new THREE.Mesh(new THREE.BoxGeometry(1.48, 0.84, 1.44), psuMat);
+        box.castShadow = true;
+        const grille = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.56, 0.56, 0.02, 28),
+          new THREE.MeshStandardMaterial({ color: 0x0f172a, map: proceduralTex.hexMesh, metalness: 0.85, roughness: 0.3 })
+        );
+        grille.position.set(0, 0.425, 0);
+        const label = new THREE.Mesh(new THREE.PlaneGeometry(1.18, 0.58), new THREE.MeshStandardMaterial({ map: proceduralTex.psuLabel, roughness: 0.35 }));
+        label.position.set(0, 0.02, 0.725);
+        group.add(box, grille, label);
+        group.position.set(-1.45, 0.62, 0.0);
+      }
+
+      // 9. PC CASES (DISTINCT ARCHITECTURAL DESIGNS: O11 PANORAMIC, FRACTAL WALNUT WOOD, AIRFLOW MESH)
+      else if (slotKey === 'case') {
+        caseGlassMaterials = [];
+        caseSolidMaterials = [];
+        const style = part.visualStyle || 'o11_panoramic';
+
+        const frameMat = new THREE.MeshStandardMaterial({
+          color: part.color,
+          metalness: 0.82,
+          roughness: 0.28,
+          roughnessMap: proceduralTex.brushed,
+          transparent: true,
+          opacity: state.caseGhostMode ? 0.22 : 1.0
+        });
+        caseSolidMaterials.push(frameMat);
+
+        const meshPanelMat = new THREE.MeshStandardMaterial({
+          color: part.color,
+          map: proceduralTex.hexMesh,
+          metalness: 0.75,
+          roughness: 0.38,
+          transparent: true,
+          opacity: state.caseGhostMode ? 0.18 : 0.96
+        });
+        caseSolidMaterials.push(meshPanelMat);
+
+        const glassMat = new THREE.MeshPhysicalMaterial({
+          color: part.glassTint,
+          transparent: true,
+          opacity: state.caseGhostMode ? 0.06 : 0.22,
+          roughness: 0.06,
+          metalness: 0.05,
+          clearcoat: 1.0,
+          clearcoatRoughness: 0.06,
+          depthWrite: false
+        });
+        caseGlassMaterials.push(glassMat);
+
+        const topP = new THREE.Mesh(new THREE.BoxGeometry(4.88, 0.14, 2.38), frameMat);
+        topP.position.set(0, 4.76, 0);
+        const botP = new THREE.Mesh(new THREE.BoxGeometry(4.88, 0.14, 2.38), frameMat);
+        botP.position.set(0, 0.12, 0);
+        const rearP = new THREE.Mesh(new THREE.BoxGeometry(0.14, 4.65, 2.38), frameMat);
+        rearP.position.set(-2.36, 2.45, 0);
+        const backP = new THREE.Mesh(new THREE.BoxGeometry(4.88, 4.65, 0.10), frameMat);
+        backP.position.set(0, 2.45, -1.14);
+
+        // Front Panel per Case Style
+        if (style === 'o11_panoramic') {
+          const frontGlass = new THREE.Mesh(new THREE.BoxGeometry(0.06, 4.60, 2.32), glassMat);
+          frontGlass.position.set(2.38, 2.45, 0);
+          group.add(frontGlass);
+        } else if (style === 'fractal_wood') {
+          // Fractal Design North: Vertical Real Walnut Wood Slats + Brass Trim
+          const frontMeshBacking = new THREE.Mesh(new THREE.BoxGeometry(0.06, 4.55, 2.26), meshPanelMat);
+          frontMeshBacking.position.set(2.34, 2.45, 0);
+          group.add(frontMeshBacking);
+
+          const woodMat = new THREE.MeshStandardMaterial({
+            map: proceduralTex.walnut,
+            roughness: 0.45,
+            metalness: 0.1,
+            transparent: true,
+            opacity: state.caseGhostMode ? 0.25 : 1.0
+          });
+          caseSolidMaterials.push(woodMat);
+
+          for (let s = -0.96; s <= 0.96; s += 0.21) {
+            const slat = new THREE.Mesh(new THREE.BoxGeometry(0.08, 4.48, 0.11), woodMat);
+            slat.position.set(2.41, 2.45, s);
+            group.add(slat);
+          }
+          const brassAccent = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.08, 2.34), goldMat);
+          brassAccent.position.set(2.40, 0.24, 0);
+          group.add(brassAccent);
+        } else {
+          const frontMesh = new THREE.Mesh(new THREE.BoxGeometry(0.12, 4.65, 2.38), meshPanelMat);
+          frontMesh.position.set(2.36, 2.45, 0);
+          group.add(frontMesh);
+        }
+
+        // Tempered Side Glass
+        const sideGlass = new THREE.Mesh(new THREE.BoxGeometry(4.72, 4.56, 0.05), glassMat);
+        sideGlass.position.set(0, 2.45, 1.15);
+
+        const shroud = new THREE.Mesh(new THREE.BoxGeometry(4.65, 0.08, 2.22), frameMat);
+        shroud.position.set(0, 1.06, 0);
+
+        group.add(topP, botP, rearP, backP, sideGlass, shroud);
+      }
+
+      scene.add(group);
+      installedMeshes[slotKey] = group;
+    }
+
+    function createFanBlades(radius, colorHex, bladeCount = 9) {
+      const group = new THREE.Group();
+      const hub = new THREE.Mesh(
+        new THREE.CylinderGeometry(radius * 0.30, radius * 0.30, 0.09, 20),
+        new THREE.MeshStandardMaterial({ color: 0x090d16, metalness: 0.75, roughness: 0.25 })
+      );
+      const hubCap = new THREE.Mesh(
+        new THREE.CylinderGeometry(radius * 0.20, radius * 0.20, 0.095, 20),
+        new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.9, roughness: 0.2 })
+      );
+      group.add(hub, hubCap);
+
+      const bladeGeo = new THREE.BoxGeometry(radius * 0.64, 0.018, radius * 0.23);
+      const bladeMat = new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.35, metalness: 0.3 });
+      for (let i = 0; i < bladeCount; i++) {
+        const angle = (i / bladeCount) * Math.PI * 2;
+        const b = new THREE.Mesh(bladeGeo, bladeMat);
+        b.position.set(Math.cos(angle) * radius * 0.54, 0, Math.sin(angle) * radius * 0.54);
+        b.rotation.y = -angle;
+        b.rotation.x = 0.48;
+        group.add(b);
+      }
+      return group;
+    }
+
+    /**
+     * ============================================================================
+     * 7. CABLE MANAGEMENT: SLEEVE COLORS, 90-DEGREE TIDY ROUTING & CABLE COMBS
+     * ============================================================================
+     */
+    function getSleeveColorForCable(defaultHex) {
+      if (state.sleeveTheme === 'black') return 0x111827;
+      if (state.sleeveTheme === 'white') return 0xf8fafc;
+      if (state.sleeveTheme === 'redblack') return 0xdc2626;
+      if (state.sleeveTheme === 'gold') return 0xf59e0b;
+      if (state.sleeveTheme === 'rgb') return 0x38bdf8;
+      return defaultHex;
+    }
+
+    function rebuildAllActiveCables() {
+      rgbCableMaterials = [];
+      const cableDefs = PARTS_DB.filter(p => p.category === 'cable');
+      cableDefs.forEach(c => {
+        if (state.cables[c.cableType]) {
+          spawnCableMesh(c.cableType, c.fromPort, c.toPort, c.color);
+        }
+      });
+    }
+
+    function spawnCableMesh(cableType, fromId, toId, defaultHex) {
+      if (cableMeshes[cableType]) {
+        scene.remove(cableMeshes[cableType]);
+      }
+
+      const cableGroup = new THREE.Group();
+      const p1 = portMeshes[fromId].group.position.clone();
+      const p2 = portMeshes[toId].group.position.clone();
+
+      let points = [];
+      if (state.tidyRouting) {
+        // 90-degree Orthogonal Tray Routing through Motherboard Grommets
+        if (cableType === 'atx24') {
+          points = [
+            p1,
+            new THREE.Vector3(-0.35, 0.78, -0.88),
+            new THREE.Vector3(0.95, 0.78, -0.94),
+            new THREE.Vector3(0.95, 3.05, -0.94),
+            new THREE.Vector3(0.95, 3.05, -0.75),
+            p2
+          ];
+        } else if (cableType === 'cpu8') {
+          points = [
+            p1,
+            new THREE.Vector3(-1.32, 0.85, -0.94),
+            new THREE.Vector3(-1.32, 4.22, -0.94),
+            new THREE.Vector3(-1.32, 4.22, -0.78),
+            p2
+          ];
+        } else if (cableType === 'gpu16') {
+          points = [
+            p1,
+            new THREE.Vector3(0.35, 0.55, 0.45),
+            new THREE.Vector3(0.35, 1.95, 0.45),
+            p2
+          ];
+        } else {
+          points = [
+            p1,
+            new THREE.Vector3(0.45, 1.55, -0.94),
+            new THREE.Vector3(1.38, 1.55, -0.94),
+            p2
+          ];
+        }
+      } else {
+        // Standard Organic Curved Cable
+        const m1 = p1.clone().lerp(p2, 0.35); m1.z += 0.52; m1.x += 0.22;
+        const m2 = p1.clone().lerp(p2, 0.7); m2.z += 0.44;
+        points = [p1, m1, m2, p2];
+      }
+
+      const curve = new THREE.CatmullRomCurve3(points, false, 'catmullrom', state.tidyRouting ? 0.12 : 0.5);
+      const sleeveHex = getSleeveColorForCable(defaultHex);
+
+      // Render 3 parallel bundled wires for realistic custom-sleeved appearance
+      [-0.032, 0, 0.032].forEach((offset, idx) => {
+        const wireHex = (state.sleeveTheme === 'redblack' && idx === 1) ? 0x111827 : sleeveHex;
+        const mat = new THREE.MeshStandardMaterial({
+          color: wireHex,
+          map: proceduralTex.braid,
+          roughness: 0.48,
+          metalness: 0.2,
+          emissive: state.sleeveTheme === 'rgb' ? 0x38bdf8 : 0x000000,
+          emissiveIntensity: state.sleeveTheme === 'rgb' ? 0.9 : 0
+        });
+        if (state.sleeveTheme === 'rgb') rgbCableMaterials.push(mat);
+
+        const offsetPoints = points.map(pt => new THREE.Vector3(pt.x + offset, pt.y, pt.z + offset * 0.5));
+        const subCurve = new THREE.CatmullRomCurve3(offsetPoints, false, 'catmullrom', state.tidyRouting ? 0.12 : 0.5);
+        const wireMesh = new THREE.Mesh(new THREE.TubeGeometry(subCurve, 40, 0.018, 8, false), mat);
+        cableGroup.add(wireMesh);
+      });
+
+      // Acrylic Cable Combs clamping parallel wires cleanly
+      if (state.cableCombs) {
+        const combMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.2, metalness: 0.3 });
+        [0.25, 0.5, 0.75].forEach(t => {
+          const pos = curve.getPoint(t);
+          const tan = curve.getTangent(t);
+          const comb = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.032, 0.065), combMat);
+          comb.position.copy(pos);
+          comb.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), tan);
+          cableGroup.add(comb);
+        });
+      }
+
+      // Molded Connector Hoods at Both Ends
+      const plugMat = new THREE.MeshStandardMaterial({ color: 0x090d16, roughness: 0.5 });
+      [p1, p2].forEach(pt => {
+        const plug = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.16, 0.16), plugMat);
+        plug.position.copy(pt);
+        cableGroup.add(plug);
+      });
+
+      scene.add(cableGroup);
+      cableMeshes[cableType] = cableGroup;
+    }
+
+    function removeCableMesh(cableType) {
+      if (cableMeshes[cableType]) {
+        scene.remove(cableMeshes[cableType]);
+        delete cableMeshes[cableType];
+      }
+      state.cables[cableType] = false;
+    }
+
+    /**
+     * ============================================================================
+     * 8. VALIDATION & DIAGNOSTICS ENGINE
+     * ============================================================================
+     */
+    function validateInstallation(category, part) {
+      if (['cpu', 'ram', 'gpu', 'storage'].includes(category) && !state.installed.motherboard) {
+        return { ok: false, msg: `⚠️ 먼저 [메인보드]를 오픈 벤치에 장착해야 합니다.` };
+      }
+      if (category === 'cooler' && !state.installed.cpu) {
+        return { ok: false, msg: `⚠️ 먼저 [CPU]를 소켓에 장착한 후 쿨러를 설치하세요.` };
+      }
+      if (category === 'cpu' && part.socket !== state.installed.motherboard.socket) {
+        return { ok: false, msg: `🚫 소켓 불일치! CPU(${part.socket}) ≠ 메인보드(${state.installed.motherboard.socket})` };
+      }
+      if (category === 'motherboard' && state.installed.cpu && part.socket !== state.installed.cpu.socket) {
+        return { ok: false, msg: `🚫 소켓 불일치! 메인보드(${part.socket}) ≠ CPU(${state.installed.cpu.socket})` };
+      }
+      if (category === 'ram' && part.ramType !== state.installed.motherboard.ramType) {
+        return { ok: false, msg: `🚫 램 세대 불일치! ${part.ramType} 모듈은 ${state.installed.motherboard.ramType} 보드에 장착 불가!` };
+      }
+      if (category === 'motherboard') {
+        const installedRams = state.installed.ramSlots.filter(Boolean);
+        if (installedRams.length > 0 && installedRams[0].ramType !== part.ramType) {
+          return { ok: false, msg: `🚫 장착된 메모리(${installedRams[0].ramType})와 메인보드(${part.ramType}) 규격 불일치!` };
+        }
+      }
+      return { ok: true };
+    }
+
+    function recalculateDiagnostics() {
+      const { motherboard, cpu, ramSlots, gpu, storage, cooler, psu, case: pcCase, fans } = state.installed;
+      const quest = QUESTS_DB.find(q => q.id === state.activeQuestId) || QUESTS_DB[0];
+
+      let totalPrice = 0;
+      let estWattage = 0;
+      let compatRate = 100;
+      let issues = [];
+      let warnings = [];
+
+      [motherboard, cpu, gpu, storage, cooler, psu, pcCase].forEach(p => {
+        if (p) {
+          totalPrice += p.price;
+          estWattage += (p.tdp || p.wattage || 0);
+        }
+      });
+
+      const activeRams = ramSlots.filter(Boolean);
+      activeRams.forEach(r => { totalPrice += r.price; estWattage += r.wattage; });
+
+      const fanEntries = Object.values(fans);
+      let intakeCount = 0;
+      let exhaustCount = 0;
+      let properDirCount = 0;
+      fanEntries.forEach(entry => {
+        totalPrice += entry.part.price;
+        estWattage += 3;
+        if (entry.direction === 'intake') intakeCount++;
+        else exhaustCount++;
+      });
+
+      Object.entries(fans).forEach(([slotId, entry]) => {
+        const cfg = FAN_SLOTS_CONFIG.find(f => f.id === slotId);
+        if (cfg && cfg.idealDir === entry.direction) properDirCount++;
+      });
+
+      if (!motherboard) { compatRate -= 10; issues.push('메인보드 미장착'); }
+      if (!cpu) { compatRate -= 10; issues.push('CPU 미장착'); }
+      if (activeRams.length === 0) { compatRate -= 10; issues.push('메모리(RAM) 미장착'); }
+      if (!gpu) { compatRate -= 10; issues.push('그래픽카드 미장착'); }
+      if (!storage) { compatRate -= 8; issues.push('저장장치 미장착'); }
+      if (!cooler) { compatRate -= 8; issues.push('CPU 쿨러 미장착'); }
+      if (!psu) { compatRate -= 10; issues.push('파워서플라이 미장착'); }
+      if (!pcCase) { compatRate -= 8; issues.push('PC 케이스 미결합'); }
+
+      const cableNames = { atx24: 'ATX 24핀 선', cpu8: 'CPU 8핀 선', gpu16: 'GPU PCIe 선', data_io: '스토리지/IO 선' };
+      Object.entries(cableNames).forEach(([k, label]) => {
+        if (!state.cables[k]) {
+          compatRate -= 5;
+          issues.push(`${label} 미연결`);
+        }
+      });
+
+      if (cpu && cooler && cooler.maxTdp < cpu.tdp) {
+        compatRate -= 18;
+        warnings.push(`쿨링 부족! CPU(${cpu.tdp}W) > 쿨러 한계(${cooler.maxTdp}W)`);
+      }
+
+      const psuCap = psu ? psu.wattageCap : 0;
+      if (psu && estWattage > psuCap) {
+        compatRate -= 25;
+        warnings.push(`전력 초과! 예상 소비전력(${estWattage}W) > 파워(${psuCap}W)`);
+      }
+
+      const totalRamGb = activeRams.reduce((acc, r) => acc + r.capacity, 0);
+      const isDualChannelOptimal =
+        (activeRams.length === 2 && ramSlots[1] && ramSlots[3] && ramSlots[1].capacity === ramSlots[3].capacity) ||
+        (activeRams.length === 4 && new Set(activeRams.map(r => r.capacity)).size === 1);
+      const isDualChannelAny = activeRams.length >= 2;
+
+      let airflowBonus = 0;
+      if (fanEntries.length > 0) {
+        if (intakeCount > 0 && exhaustCount === 0) {
+          warnings.push('배기 팬 없음! 뜨거운 공기 배출용 배기 팬을 장착하세요.');
+          airflowBonus = -5;
+        } else if (exhaustCount > 0 && intakeCount === 0) {
+          warnings.push('흡기 팬 없음! 찬 공기 유입용 흡기 팬을 장착하세요.');
+          airflowBonus = -5;
+        } else {
+          airflowBonus = Math.round((properDirCount / fanEntries.length) * 8);
+        }
+      }
+
+      // Cable Tidy Bonus
+      const cableBonus = (state.tidyRouting ? 4 : 0) + (state.cableCombs ? 2 : 0);
+
+      compatRate = Math.max(0, Math.min(100, compatRate));
+
+      let gamingScore = 0;
+      let workScore = 0;
+      let optRate = 0;
+
+      if (cpu && gpu) {
+        const ramGenMult = activeRams[0]?.ramType === 'DDR5' ? 1.09 : activeRams[0]?.ramType === 'DDR4' ? 1.03 : 0.96;
+        const channelMult = isDualChannelOptimal ? 1.12 : isDualChannelAny ? 1.06 : 0.95;
+        const capMult = totalRamGb >= 32 ? 1.06 : totalRamGb >= 16 ? 1.02 : 0.96;
+        const storageBonus = storage ? storage.workBonus : 0;
+
+        gamingScore = Math.round((gpu.gaming * 0.68 + cpu.gaming * 0.32) * ramGenMult * channelMult * capMult);
+        workScore = Math.round((cpu.work * 0.55 + gpu.work * 0.45) * ramGenMult * channelMult * capMult + storageBonus);
+
+        const bottleneckRatio = Math.min(cpu.gaming, gpu.gaming) / Math.max(cpu.gaming, gpu.gaming);
+        optRate = Math.round(
+          bottleneckRatio * 74 +
+          (isDualChannelOptimal ? 11 : isDualChannelAny ? 5 : 0) +
+          airflowBonus +
+          cableBonus +
+          (cooler && cooler.maxTdp >= cpu.tdp ? 5 : -12)
+        );
+        optRate = Math.max(10, Math.min(100, optRate));
+      }
+
+      state.diagnostics = {
+        compatRate, optRate, totalPrice, estWattage, psuCap,
+        gamingScore, workScore, totalRamGb, isDualChannelOptimal, isDualChannelAny,
+        intakeCount, exhaustCount, cableBonus, issues, warnings
+      };
+
+      updateDiagnosticsUI(quest);
+    }
+
+    /**
+     * ============================================================================
+     * 9. CINEMATIC SHOWCASE TOUR CONTROLLER
+     * ============================================================================
+     */
+    function startCinematicShowcase() {
+      state.cinematicActive = true;
+      state.cinematicStartTime = performance.now();
+      state.selectedPartId = null;
+      rebuildContextHitboxes();
+
+      // Auto power-on for lights & spinning fans
+      if (!state.isPoweredOn) setSystemPower(true);
+
+      // Hide UI sidebars & make case panels ultra-clear for showcase
+      document.getElementById('mainHeader').classList.add('hidden');
+      document.getElementById('leftSidebar').classList.add('hidden');
+      document.getElementById('rightSidebar').classList.add('hidden');
+      document.getElementById('viewportTopToolbar').classList.add('hidden');
+      document.getElementById('bottomStagePill').classList.add('hidden');
+      document.getElementById('cinematicOverlay').classList.remove('hidden');
+
+      caseSolidMaterials.forEach(m => { m.opacity = 0.25; });
+      caseGlassMaterials.forEach(m => { m.opacity = 0.04; });
+
+      const cpuName = state.installed.cpu ? state.installed.cpu.name : 'CPU 미장착';
+      const gpuName = state.installed.gpu ? state.installed.gpu.name : 'GPU 미장착';
+      const ramGb = state.diagnostics.totalRamGb || 0;
+      document.getElementById('cinematicSpecsBar').innerHTML = `
+        <span class="text-cyan-300">🧠 ${cpuName}</span>
+        <span class="text-indigo-300">🎮 ${gpuName}</span>
+        <span class="text-emerald-300">📏 RAM ${ramGb}GB</span>
+        <span class="text-amber-300">⚡ 최적화 ${state.diagnostics.optRate || 0}%</span>
+      `;
+
+      onWindowResize();
+    }
+
+    function stopCinematicShowcase() {
+      state.cinematicActive = false;
+      document.getElementById('mainHeader').classList.remove('hidden');
+      document.getElementById('leftSidebar').classList.remove('hidden');
+      document.getElementById('rightSidebar').classList.remove('hidden');
+      document.getElementById('viewportTopToolbar').classList.remove('hidden');
+      document.getElementById('bottomStagePill').classList.remove('hidden');
+      document.getElementById('cinematicOverlay').classList.add('hidden');
+
+      caseSolidMaterials.forEach(m => { m.opacity = state.caseGhostMode ? 0.22 : 1.0; });
+      caseGlassMaterials.forEach(m => { m.opacity = state.caseGhostMode ? 0.06 : 0.22; });
+
+      onWindowResize();
+    }
+
+    function updateCinematicCamera() {
+      if (!state.cinematicActive) return;
+      const elapsed = (performance.now() - state.cinematicStartTime) / 1000;
+      let accum = 0;
+      let activeShot = CINEMATIC_SHOTS[0];
+      let shotIndex = 0;
+
+      const totalCycle = CINEMATIC_SHOTS.reduce((s, x) => s + x.duration, 0);
+      const cycleTime = elapsed % totalCycle;
+
+      for (let i = 0; i < CINEMATIC_SHOTS.length; i++) {
+        if (cycleTime >= accum && cycleTime < accum + CINEMATIC_SHOTS[i].duration) {
+          activeShot = CINEMATIC_SHOTS[i];
+          shotIndex = i;
+          break;
+        }
+        accum += CINEMATIC_SHOTS[i].duration;
+      }
+
+      document.getElementById('cinematicShotTitle').textContent = activeShot.title;
+
+      // Smooth orbital micro-drift around each shot waypoint
+      const driftAngle = elapsed * 0.35;
+      const targetPos = new THREE.Vector3(
+        activeShot.pos[0] + Math.sin(driftAngle) * 0.65,
+        activeShot.pos[1] + Math.cos(driftAngle * 0.8) * 0.25,
+        activeShot.pos[2] + Math.cos(driftAngle) * 0.65
+      );
+      const targetLook = new THREE.Vector3(...activeShot.look);
+
+      camera.position.lerp(targetPos, 0.035);
+      controls.target.lerp(targetLook, 0.045);
+    }
+
+    /**
+     * ============================================================================
+     * 10. 3D POINTER INTERACTION & UI RENDERING
+     * ============================================================================
+     */
+    function onPointerMove(event) {
+      if (state.cinematicActive) return;
+      const rect = renderer.domElement.getBoundingClientRect();
+      mouse.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+      mouse.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+      raycaster.setFromCamera(mouse, camera);
+
+      const activePorts = Object.values(portMeshes).filter(pm => pm.group.visible).map(pm => pm.sphere);
+      const candidates = [...contextHitboxes, ...activePorts];
+      const hits = raycaster.intersectObjects(candidates, false);
+
+      const tooltip = document.getElementById('hoverTooltip');
+      if (hits.length > 0) {
+        const hit = hits[0].object;
+        hoveredHitbox = hit;
+        renderer.domElement.style.cursor = 'pointer';
+        tooltip.classList.remove('hidden');
+        tooltip.style.left = `${event.clientX + 14}px`;
+        tooltip.style.top = `${event.clientY + 14}px`;
+
+        if (hit.userData.interactType === 'port') {
+          document.getElementById('tooltipTitle').textContent = `🔌 ${hit.userData.tag}`;
+          document.getElementById('tooltipSub').textContent = state.pendingCableStartPort ? '클릭하여 케이블 연결 완료' : '클릭하여 시작 단자 선택';
+        } else {
+          document.getElementById('tooltipTitle').textContent = hit.userData.label;
+          document.getElementById('tooltipSub').textContent = '좌클릭하여 즉시 장착';
+        }
+      } else {
+        hoveredHitbox = null;
+        renderer.domElement.style.cursor = 'grab';
+        tooltip.classList.add('hidden');
+      }
+    }
+
+    function onPointerDown(event) {
+      if (state.cinematicActive || event.button !== 0 || !hoveredHitbox) return;
+      initAudio();
+
+      const data = hoveredHitbox.userData;
+      const part = PARTS_DB.find(p => p.id === state.selectedPartId);
+      if (!part) return;
+
+      if (data.interactType === 'port' && part.category === 'cable') {
+        if (!state.installed[data.reqPart]) {
+          showToast(`⚠️ 먼저 해당 부품이 장착되어야 단자에 케이블을 꽂을 수 있습니다!`, 'error');
+          playSound('error');
+          return;
+        }
+        if (!state.pendingCableStartPort) {
+          state.pendingCableStartPort = data.portId;
+          showToast(`🔌 [${data.tag}] 선택됨. 반대편 단자를 클릭하세요!`, 'info');
+          playSound('cable');
+          rebuildContextHitboxes();
+        } else if (state.pendingCableStartPort !== data.portId) {
+          state.cables[part.cableType] = true;
+          spawnCableMesh(part.cableType, part.fromPort, part.toPort, part.color);
+          showToast(`✅ [${part.name}] 배선 연결 완료!`, 'success');
+          playSound('cable');
+          state.pendingCableStartPort = null;
+          state.selectedPartId = null;
+          recalculateDiagnostics();
+          renderPartsList();
+          rebuildContextHitboxes();
+        }
+        return;
+      }
+
+      if (data.interactType === 'ram_slot' && part.category === 'ram') {
+        const check = validateInstallation('ram', part);
+        if (!check.ok) { showToast(check.msg, 'error'); playSound('error'); return; }
+        const idx = data.slotIndex;
+        state.installed.ramSlots[idx] = part;
+        spawnPartMesh('ram', part, idx);
+        showToast(`✅ ${idx + 1}번 램 슬롯에 [${part.name}] 장착 완료!`, 'success');
+        playSound('install');
+        if (state.isPoweredOn) setSystemPower(false);
+        recalculateDiagnostics();
+        renderPartsList();
+        rebuildContextHitboxes();
+        return;
+      }
+
+      if (data.interactType === 'fan_slot' && part.category === 'fan') {
+        const fSlotId = data.fanSlotId;
+        state.installed.fans[fSlotId] = { part, direction: state.fanDirection };
+        spawnPartMesh('fan', part, fSlotId);
+        const dirText = state.fanDirection === 'intake' ? '❄️ 흡기(Intake)' : '🔥 배기(Exhaust)';
+        showToast(`🌀 [${part.name}] (${dirText}) 장착 완료!`, 'success');
+        playSound('install');
+        if (state.isPoweredOn) setSystemPower(false);
+        recalculateDiagnostics();
+        renderPartsList();
+        rebuildContextHitboxes();
+        return;
+      }
+
+      if (data.interactType === 'single_slot') {
+        const check = validateInstallation(part.category, part);
+        if (!check.ok) { showToast(check.msg, 'error'); playSound('error'); return; }
+        state.installed[part.category] = part;
+        spawnPartMesh(part.category, part);
+        showToast(`✅ [${part.name}] 장착 완료!`, 'success');
+        playSound('install');
+
+        if (part.category === 'case') {
+          document.getElementById('toggleCaseGhostBtn').classList.remove('hidden');
+          document.getElementById('stageBadge').textContent = '2단계: 케이스 결합 완료 · 팬/배선 튜닝';
+        }
+
+        state.selectedPartId = null;
+        if (state.isPoweredOn) setSystemPower(false);
+        recalculateDiagnostics();
+        renderPartsList();
+        rebuildContextHitboxes();
+      }
+    }
+
+    function removeComponent(key, subIdx = null) {
+      if (key === 'motherboard' && (state.installed.cpu || state.installed.ramSlots.some(Boolean) || state.installed.gpu || state.installed.storage)) {
+        showToast('⚠️ 메인보드에 장착된 부품(CPU, RAM, GPU, SSD)을 먼저 탈거하세요!', 'error');
+        playSound('error');
+        return;
+      }
+      if (key === 'cpu' && state.installed.cooler) {
+        showToast('⚠️ 먼저 CPU 쿨러를 탈거해야 CPU를 분리할 수 있습니다!', 'error');
+        playSound('error');
+        return;
+      }
+
+      if (key === 'ram') {
+        if (installedMeshes.ramSlots[subIdx]) { scene.remove(installedMeshes.ramSlots[subIdx]); installedMeshes.ramSlots[subIdx] = null; }
+        state.installed.ramSlots[subIdx] = null;
+      } else if (key === 'fan') {
+        if (installedMeshes.fans[subIdx]) { scene.remove(installedMeshes.fans[subIdx]); delete installedMeshes.fans[subIdx]; }
+        delete state.installed.fans[subIdx];
+      } else {
+        if (installedMeshes[key]) { scene.remove(installedMeshes[key]); delete installedMeshes[key]; }
+        state.installed[key] = null;
+
+        if (key === 'case') {
+          document.getElementById('toggleCaseGhostBtn').classList.add('hidden');
+          document.getElementById('stageBadge').textContent = '1단계: 오픈 테스트 벤치 조립 중';
+        }
+        if (key === 'psu') { removeCableMesh('atx24'); removeCableMesh('cpu8'); removeCableMesh('gpu16'); }
+        else if (key === 'motherboard') { removeCableMesh('atx24'); removeCableMesh('cpu8'); removeCableMesh('data_io'); }
+        else if (key === 'gpu') { removeCableMesh('gpu16'); }
+        else if (key === 'storage') { removeCableMesh('data_io'); }
+      }
+
+      if (state.isPoweredOn) setSystemPower(false);
+      playSound('remove');
+      recalculateDiagnostics();
+      renderPartsList();
+      rebuildContextHitboxes();
+    }
+
+    function switchGameMode(mode) {
+      state.gameMode = mode;
+      const questBtn = document.getElementById('modeQuestBtn');
+      const freeBtn = document.getElementById('modeFreeBtn');
+      const questModalBtn = document.getElementById('openQuestModalBtn');
+      const freeBanner = document.getElementById('freeModeBanner');
+      const walletPill = document.getElementById('walletPill');
+
+      if (mode === 'quest') {
+        questBtn.className = 'px-2.5 py-1 rounded-lg text-[11px] font-extrabold bg-indigo-600 text-white shadow transition';
+        freeBtn.className = 'px-2.5 py-1 rounded-lg text-[11px] font-bold text-slate-400 hover:text-white transition';
+        questModalBtn.classList.remove('hidden');
+        freeBanner.classList.add('hidden');
+        freeBanner.classList.remove('flex');
+        walletPill.classList.remove('hidden');
+        showToast('📋 의뢰 퀘스트 모드로 전환되었습니다.', 'info');
+      } else {
+        freeBtn.className = 'px-2.5 py-1 rounded-lg text-[11px] font-extrabold bg-cyan-600 text-white shadow transition';
+        questBtn.className = 'px-2.5 py-1 rounded-lg text-[11px] font-bold text-slate-400 hover:text-white transition';
+        questModalBtn.classList.add('hidden');
+        freeBanner.classList.remove('hidden');
+        freeBanner.classList.add('flex');
+        walletPill.classList.add('hidden');
+        showToast('🛠️ 자유 조립 샌드박스 모드: 예산 제한 없이 자유롭게 조립하세요!', 'success');
+      }
+      recalculateDiagnostics();
+    }
+
+    function renderCategoryTabs() {
+      const container = document.getElementById('categoryTabs');
+      container.innerHTML = CATEGORIES.map(cat => {
+        const active = state.selectedCategory === cat.id;
+        return `
+          <button data-cat="${cat.id}" class="cat-tab-btn shrink-0 px-2.5 py-1.5 rounded-xl text-[11px] font-bold transition flex items-center gap-1 ${
+            active ? 'bg-gradient-to-r from-indigo-600 to-cyan-600 text-white shadow-md' : 'bg-slate-800/90 text-slate-300 hover:bg-slate-700'
+          }">
+            <span>${cat.icon}</span>
+            <span>${cat.name}</span>
+          </button>
+        `;
+      }).join('');
+
+      document.querySelectorAll('.cat-tab-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.selectedCategory = btn.dataset.cat;
+          state.selectedSubFilter = '전체';
+          renderCategoryTabs();
+          renderSubFilters();
+          renderPartsList();
+        });
+      });
+    }
+
+    function renderSubFilters() {
+      const catObj = CATEGORIES.find(c => c.id === state.selectedCategory);
+      const subRow = document.getElementById('subFilterRow');
+      const fanCtrl = document.getElementById('fanDirectionControls');
+      const cableCtrl = document.getElementById('cableManagementControls');
+
+      fanCtrl.classList.toggle('hidden', state.selectedCategory !== 'fan');
+      cableCtrl.classList.toggle('hidden', state.selectedCategory !== 'cable');
+
+      if (!catObj || !catObj.subs || catObj.subs.length === 0) {
+        subRow.classList.add('hidden');
+        return;
+      }
+
+      subRow.classList.remove('hidden');
+      subRow.innerHTML = catObj.subs.map(sub => {
+        const active = state.selectedSubFilter === sub;
+        return `
+          <button data-sub="${sub}" class="sub-filter-btn shrink-0 px-2 py-1 rounded-lg text-[10px] font-bold transition ${
+            active ? 'bg-cyan-500/25 text-cyan-300 border border-cyan-400/60' : 'bg-slate-900 text-slate-400 border border-slate-700/80 hover:text-white'
+          }">
+            ${sub}
+          </button>
+        `;
+      }).join('');
+
+      document.querySelectorAll('.sub-filter-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.selectedSubFilter = btn.dataset.sub;
+          renderSubFilters();
+          renderPartsList();
+        });
+      });
+    }
+
+    function renderPartsList() {
+      const container = document.getElementById('partsListContainer');
+      const query = state.searchQuery.trim().toLowerCase();
+
+      const filtered = PARTS_DB.filter(p => {
+        if (p.category !== state.selectedCategory) return false;
+        if (state.selectedSubFilter !== '전체') {
+          if (p.series !== state.selectedSubFilter) return false;
+        }
+        if (query) {
+          const blob = `${p.name} ${p.desc} ${p.socket || ''} ${p.ramType || ''} ${p.series || ''}`.toLowerCase();
+          if (!blob.includes(query)) return false;
+        }
+        return true;
+      });
+
+      document.getElementById('filteredCountBadge').textContent = `${filtered.length}종`;
+
+      container.innerHTML = filtered.map(part => {
+        const isSelected = state.selectedPartId === part.id;
+        let installedCount = 0;
+        if (part.category === 'ram') installedCount = state.installed.ramSlots.filter(r => r && r.id === part.id).length;
+        else if (part.category === 'fan') installedCount = Object.values(state.installed.fans).filter(f => f.part.id === part.id).length;
+        else if (part.category === 'cable') installedCount = state.cables[part.cableType] ? 1 : 0;
+        else installedCount = state.installed[part.category]?.id === part.id ? 1 : 0;
+
+        return `
+          <div data-part-id="${part.id}" class="part-card p-2.5 rounded-xl border transition cursor-pointer ${
+            isSelected
+              ? 'bg-indigo-950/90 border-cyan-400 shadow-lg shadow-cyan-500/20'
+              : installedCount > 0
+                ? 'bg-emerald-950/35 border-emerald-500/50 hover:border-emerald-400'
+                : 'bg-slate-900/90 border-slate-700/75 hover:border-slate-500'
+          }">
+            <div class="flex items-start justify-between gap-2">
+              <div class="min-w-0">
+                <div class="flex items-center gap-1.5 flex-wrap">
+                  ${part.series ? `<span class="text-[9px] font-bold px-1.5 py-0.5 rounded bg-slate-800 text-indigo-300 border border-slate-700">${part.series}</span>` : ''}
+                  ${installedCount > 0 ? `<span class="text-[9px] font-extrabold px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">장착됨 (${installedCount})</span>` : ''}
+                </div>
+                <h3 class="text-xs font-extrabold text-white mt-1 truncate">${part.name}</h3>
+              </div>
+              <div class="text-right shrink-0">
+                <div class="text-xs font-extrabold text-amber-300">${part.price > 0 ? '$' + part.price : '무료'}</div>
+                <div class="text-[10px] text-slate-400">${part.tdp ? part.tdp + 'W' : part.wattageCap ? part.wattageCap + 'W' : part.airflowCfm ? part.airflowCfm + 'CFM' : ''}</div>
+              </div>
+            </div>
+            <p class="text-[11px] text-slate-400 mt-1 leading-snug">${part.desc}</p>
+          </div>
+        `;
+      }).join('');
+
+      document.querySelectorAll('.part-card').forEach(card => {
+        card.addEventListener('click', () => {
+          const id = card.dataset.partId;
+          state.pendingCableStartPort = null;
+
+          if (state.selectedPartId === id) {
+            state.selectedPartId = null;
+          } else {
+            const part = PARTS_DB.find(p => p.id === id);
+            if (part.category === 'fan' && !state.installed.case) {
+              showToast('⚠️ 먼저 [케이스(마감)] 탭에서 케이스를 결합한 후 팬을 장착하세요!', 'error');
+              playSound('error');
+              return;
+            }
+            state.selectedPartId = id;
+            if (part.category === 'fan') setCameraPreset('fans');
+            else if (part.category === 'cable') setCameraPreset('wiring');
+          }
+
+          updateSelectionBar();
+          renderPartsList();
+          rebuildContextHitboxes();
+        });
+      });
+
+      updateSelectionBar();
+    }
+
+    function updateSelectionBar() {
+      const hint = document.getElementById('selectionHintText');
+      const cancelBtn = document.getElementById('cancelSelectionBtn');
+      const part = PARTS_DB.find(p => p.id === state.selectedPartId);
+      if (part) {
+        hint.innerHTML = `<span class="text-cyan-300 font-extrabold">선택됨:</span> ${part.name} → 3D 녹색 영역 클릭`;
+        cancelBtn.classList.remove('hidden');
+      } else {
+        hint.textContent = '부품을 선택하면 해당 장착 히트박스만 3D 화면에 나타납니다.';
+        cancelBtn.classList.add('hidden');
+      }
+    }
+
+    function updateDiagnosticsUI(quest) {
+      const d = state.diagnostics;
+      document.getElementById('compatRateText').textContent = `${d.compatRate}%`;
+      document.getElementById('mobileCompatBadge').textContent = `${d.compatRate}%`;
+      document.getElementById('compatRateBar').style.width = `${d.compatRate}%`;
+
+      document.getElementById('optRateText').textContent = `${d.optRate}%`;
+      document.getElementById('optRateBar').style.width = `${d.optRate}%`;
+
+      const diagBox = document.getElementById('diagMessageBox');
+      if (d.warnings.length > 0) {
+        diagBox.innerHTML = `<span class="text-rose-400 font-bold">⚠️ 주의:</span> ${d.warnings[0]}`;
+      } else if (d.issues.length > 0) {
+        diagBox.innerHTML = `<span class="text-amber-300 font-bold">📋 남은 작업:</span> ${d.issues.slice(0, 3).join(', ')}${d.issues.length > 3 ? ` 외 ${d.issues.length - 3}건` : ''}`;
+      } else {
+        diagBox.innerHTML = `<span class="text-emerald-400 font-bold">✅ 완벽 조립:</span> 모든 하드웨어, 배선, 케이스가 100% 호환됩니다!`;
+      }
+
+      if (state.gameMode === 'free') {
+        document.getElementById('budgetTitleLabel').textContent = '총 견적 금액';
+        document.getElementById('budgetUsageText').textContent = `$${d.totalPrice.toLocaleString()}`;
+        document.getElementById('budgetSubText').textContent = '자유 모드 (무제한)';
+        document.getElementById('budgetSubText').className = 'text-[9px] font-bold text-cyan-400';
+      } else {
+        document.getElementById('budgetTitleLabel').textContent = '견적 / 예산';
+        document.getElementById('budgetUsageText').textContent = `$${d.totalPrice}/$${quest.maxBudget}`;
+        document.getElementById('budgetSubText').textContent = d.totalPrice <= quest.maxBudget ? `여유 $${quest.maxBudget - d.totalPrice}` : `초과 +$${d.totalPrice - quest.maxBudget}`;
+        document.getElementById('budgetSubText').className = `text-[9px] font-bold ${d.totalPrice <= quest.maxBudget ? 'text-emerald-400' : 'text-rose-400'}`;
+      }
+
+      document.getElementById('wattageUsageText').textContent = `${d.estWattage}W/${d.psuCap}W`;
+      document.getElementById('wattageSubText').textContent = !d.psuCap ? '미장착' : d.estWattage > d.psuCap ? '용량 초과!' : `여유 ${d.psuCap - d.estWattage}W`;
+
+      document.getElementById('airflowUsageText').textContent = `흡${d.intakeCount} / 배${d.exhaustCount}`;
+      document.getElementById('airflowSubText').textContent = d.cableBonus > 0 ? `배선 보너스 +${d.cableBonus}%` : '기본 곡선 배선';
+
+      document.getElementById('gamingScoreText').textContent = `${d.gamingScore.toLocaleString()} pts`;
+      document.getElementById('gamingScoreBar').style.width = `${Math.min(100, (d.gamingScore / 17000) * 100)}%`;
+
+      document.getElementById('workScoreText').textContent = `${d.workScore.toLocaleString()} pts`;
+      document.getElementById('workScoreBar').style.width = `${Math.min(100, (d.workScore / 17000) * 100)}%`;
+
+      const ramCount = state.installed.ramSlots.filter(Boolean).length;
+      const ramBadge = document.getElementById('ramChannelBadge');
+      ramBadge.textContent = d.isDualChannelOptimal ? `RAM ${ramCount}/4 (듀얼채널 최적)` : `RAM ${ramCount}/4 (${d.totalRamGb}GB)`;
+      ramBadge.className = `text-[10px] px-1.5 py-0.5 rounded font-bold ${d.isDualChannelOptimal ? 'bg-emerald-500/20 text-emerald-300' : 'bg-slate-800 text-slate-300'}`;
+
+      const listEl = document.getElementById('installedSummaryList');
+      const rows = [
+        { key: 'motherboard', label: '메인보드', item: state.installed.motherboard },
+        { key: 'cpu', label: 'CPU', item: state.installed.cpu },
+        { key: 'cooler', label: 'CPU 쿨러', item: state.installed.cooler },
+        { key: 'gpu', label: '그래픽카드', item: state.installed.gpu },
+        { key: 'storage', label: '저장장치', item: state.installed.storage },
+        { key: 'psu', label: '파워서플라이', item: state.installed.psu },
+        { key: 'case', label: 'PC 케이스', item: state.installed.case }
+      ];
+
+      let html = rows.map(r => `
+        <div ${r.item ? `data-del-key="${r.key}"` : ''} class="flex items-center justify-between px-2 py-1 rounded-lg border ${
+          r.item ? 'bg-slate-800/90 border-slate-600/80 cursor-pointer hover:border-rose-500' : 'bg-slate-950/50 border-slate-800/70'
+        }">
+          <span class="text-slate-400">${r.label}</span>
+          <span class="font-semibold truncate max-w-[175px] ${r.item ? 'text-white' : 'text-slate-600'}">${r.item ? r.item.name : '미장착'}</span>
+        </div>
+      `).join('');
+
+      state.installed.ramSlots.forEach((ram, idx) => {
+        html += `
+          <div ${ram ? `data-del-key="ram" data-del-idx="${idx}"` : ''} class="flex items-center justify-between px-2 py-1 rounded-lg border ${
+            ram ? 'bg-indigo-950/60 border-indigo-500/50 cursor-pointer hover:border-rose-500' : 'bg-slate-950/40 border-slate-800/60'
+          }">
+            <span class="text-indigo-300">RAM #${idx + 1} (${idx % 2 === 1 ? 'A2/B2' : 'A1/B1'})</span>
+            <span class="font-semibold truncate max-w-[165px] ${ram ? 'text-white' : 'text-slate-600'}">${ram ? ram.name : '빈 슬롯'}</span>
+          </div>
+        `;
+      });
+
+      Object.entries(state.installed.fans).forEach(([fSlotId, fObj]) => {
+        const fCfg = FAN_SLOTS_CONFIG.find(f => f.id === fSlotId);
+        html += `
+          <div data-del-key="fan" data-del-idx="${fSlotId}" class="flex items-center justify-between px-2 py-1 rounded-lg border bg-cyan-950/50 border-cyan-500/40 cursor-pointer hover:border-rose-500">
+            <span class="text-cyan-300">${fCfg ? fCfg.label.split(' ')[0] : fSlotId} (${fObj.direction === 'intake' ? '❄️흡기' : '🔥배기'})</span>
+            <span class="font-semibold truncate max-w-[155px] text-white">${fObj.part.name}</span>
+          </div>
+        `;
+      });
+
+      listEl.innerHTML = html;
+
+      document.querySelectorAll('[data-del-key]').forEach(el => {
+        el.addEventListener('click', () => {
+          removeComponent(el.dataset.delKey, el.dataset.delIdx !== undefined ? (isNaN(el.dataset.delIdx) ? el.dataset.delIdx : Number(el.dataset.delIdx)) : null);
+        });
+      });
+    }
+
+    function updateFloating3DLabels() {
+      const layer = document.getElementById('floatingLabelsLayer');
+      layer.innerHTML = '';
+      if (state.cinematicActive) return;
+
+      const rect = renderer.domElement.getBoundingClientRect();
+      Object.values(portMeshes).forEach(pm => {
+        if (!pm.group.visible) return;
+        const pos = pm.group.position.clone().project(camera);
+        if (pos.z > 1) return;
+        const x = (pos.x * 0.5 + 0.5) * rect.width + rect.left;
+        const y = (-pos.y * 0.5 + 0.5) * rect.height + rect.top;
+
+        const badge = document.createElement('div');
+        badge.className = 'port-badge px-2 py-0.5 rounded-md bg-slate-900/95 border border-amber-400 text-[10px] font-extrabold text-amber-200 shadow-lg';
+        badge.style.left = `${x}px`;
+        badge.style.top = `${y}px`;
+        badge.textContent = pm.tag;
+        layer.appendChild(badge);
+      });
+    }
+
+    function setSystemPower(on) {
+      state.isPoweredOn = on;
+      const badge = document.getElementById('powerStatusBadge');
+      const btn = document.getElementById('togglePowerBtn');
+      if (on) {
+        badge.textContent = '전원 ON';
+        badge.className = 'px-2 py-0.5 rounded-full text-[10px] bg-emerald-950 text-emerald-400 border border-emerald-500/50 font-bold';
+        btn.innerHTML = '<span>🛑 전원 끄기</span>';
+        btn.className = 'px-3.5 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-extrabold shadow-lg transition flex items-center gap-1.5';
+        caseLight.intensity = 1.65;
+      } else {
+        badge.textContent = '전원 OFF';
+        badge.className = 'px-2 py-0.5 rounded-full text-[10px] bg-slate-800 text-slate-400 border border-slate-700 font-bold';
+        btn.innerHTML = '<span>⚡ 전원 부팅 & 벤치마크</span>';
+        btn.className = 'px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold shadow-lg shadow-emerald-600/30 transition flex items-center gap-1.5';
+        caseLight.intensity = 0;
+        rgbMaterials.forEach(m => { m.emissive.setHex(0x000000); m.emissiveIntensity = 0; });
+      }
+    }
+
+    function runBootAndBenchmark() {
+      initAudio();
+      recalculateDiagnostics();
+      const d = state.diagnostics;
+
+      if (d.issues.length > 0) {
+        showToast(`🚫 부팅 불가! 남은 항목: ${d.issues.slice(0, 2).join(', ')}`, 'error');
+        playSound('error');
+        return;
+      }
+      if (d.estWattage > d.psuCap) {
+        showToast(`💥 파워 용량 초과(${d.estWattage}W > ${d.psuCap}W)로 차단되었습니다!`, 'error');
+        playSound('error');
+        return;
+      }
+
+      setSystemPower(true);
+      playSound('boot');
+
+      const modal = document.getElementById('resultModal');
+      const icon = document.getElementById('resultBadgeIcon');
+      const title = document.getElementById('resultModalTitle');
+      const sub = document.getElementById('resultModalSubtitle');
+      const stats = document.getElementById('resultStatsBox');
+      const nextBtn = document.getElementById('nextQuestBtn');
+
+      if (state.gameMode === 'free') {
+        playSound('win');
+        icon.textContent = '🚀';
+        title.textContent = '자유 조립 시스템 벤치마크 완료!';
+        sub.textContent = '모든 하드웨어와 배선이 정상적으로 가동 중입니다.';
+        nextBtn.classList.add('hidden');
+        stats.innerHTML = `
+          <div class="flex justify-between py-1 border-b border-slate-800"><span class="text-slate-400">총 견적 비용</span><span class="font-bold text-amber-300">$${d.totalPrice.toLocaleString()}</span></div>
+          <div class="flex justify-between py-1 border-b border-slate-800"><span class="text-slate-400">하드웨어 호환률</span><span class="font-bold text-emerald-400">${d.compatRate}%</span></div>
+          <div class="flex justify-between py-1 border-b border-slate-800"><span class="text-slate-400">성능 & 배선 최적화율</span><span class="font-bold text-indigo-400">${d.optRate}%</span></div>
+          <div class="flex justify-between py-1 border-b border-slate-800"><span class="text-slate-400">게이밍 벤치마크</span><span class="font-bold text-cyan-300">${d.gamingScore.toLocaleString()} pts</span></div>
+          <div class="flex justify-between py-1"><span class="text-slate-400">작업/렌더링 벤치마크</span><span class="font-bold text-purple-300">${d.workScore.toLocaleString()} pts</span></div>
+        `;
+        modal.classList.remove('hidden');
+        return;
+      }
+
+      const quest = QUESTS_DB.find(q => q.id === state.activeQuestId) || QUESTS_DB[0];
+      const budgetOk = d.totalPrice <= quest.maxBudget;
+      const gamingOk = d.gamingScore >= quest.minGaming;
+      const workOk = d.workScore >= quest.minWork;
+      const optOk = d.optRate >= quest.minOpt;
+      const compatOk = d.compatRate === 100;
+      const ramGenOk = !quest.reqRamType || state.installed.motherboard?.ramType === quest.reqRamType;
+
+      const passed = budgetOk && gamingOk && workOk && optOk && compatOk && ramGenOk;
+
+      if (passed) {
+        playSound('win');
+        icon.textContent = '🏆';
+        title.textContent = '의뢰 퀘스트 완벽 클리어!';
+        sub.textContent = `[${quest.title}] 고객의 모든 요구 조건을 100% 충족했습니다!`;
+        if (!state.completedQuests.includes(quest.id)) {
+          state.completedQuests.push(quest.id);
+          state.gold += quest.rewardGold;
+          state.xp += quest.rewardXp;
+          if (state.xp >= state.level * 100) {
+            state.xp -= state.level * 100;
+            state.level += 1;
+          }
+          document.getElementById('playerGold').textContent = state.gold.toLocaleString();
+          document.getElementById('playerLevel').textContent = state.level;
+        }
+        nextBtn.classList.remove('hidden');
+      } else {
+        icon.textContent = '📊';
+        title.textContent = '부팅 성공 (일부 의뢰 조건 미달)';
+        sub.textContent = 'PC 작동은 정상이지만 의뢰인의 스펙 조건을 다시 확인하세요.';
+        nextBtn.classList.add('hidden');
+      }
+
+      stats.innerHTML = `
+        <div class="flex justify-between py-1 border-b border-slate-800"><span class="text-slate-400">총 견적 (목표 $${quest.maxBudget} 이하)</span><span class="font-bold ${budgetOk ? 'text-emerald-400' : 'text-rose-400'}">$${d.totalPrice} ${budgetOk ? '✅' : '❌'}</span></div>
+        <div class="flex justify-between py-1 border-b border-slate-800"><span class="text-slate-400">호환률 (목표 100%)</span><span class="font-bold ${compatOk ? 'text-emerald-400' : 'text-rose-400'}">${d.compatRate}% ${compatOk ? '✅' : '❌'}</span></div>
+        <div class="flex justify-between py-1 border-b border-slate-800"><span class="text-slate-400">성능 최적화율 (목표 ${quest.minOpt}%+)</span><span class="font-bold ${optOk ? 'text-emerald-400' : 'text-rose-400'}">${d.optRate}% ${optOk ? '✅' : '❌'}</span></div>
+        <div class="flex justify-between py-1 border-b border-slate-800"><span class="text-slate-400">게이밍 점수 (목표 ${quest.minGaming}+)</span><span class="font-bold ${gamingOk ? 'text-emerald-400' : 'text-rose-400'}">${d.gamingScore.toLocaleString()} pts ${gamingOk ? '✅' : '❌'}</span></div>
+        <div class="flex justify-between py-1"><span class="text-slate-400">작업 점수 (목표 ${quest.minWork}+)</span><span class="font-bold ${workOk ? 'text-emerald-400' : 'text-rose-400'}">${d.workScore.toLocaleString()} pts ${workOk ? '✅' : '❌'}</span></div>
+        ${passed ? `<div class="pt-2 border-t border-emerald-500/30 text-center font-extrabold text-amber-300">🎁 보상 지급: +${quest.rewardGold} G / +${quest.rewardXp} XP</div>` : ''}
+      `;
+      modal.classList.remove('hidden');
+    }
+
+    function renderQuestModal() {
+      const container = document.getElementById('questListContainer');
+      container.innerHTML = QUESTS_DB.map(q => {
+        const active = q.id === state.activeQuestId;
+        const done = state.completedQuests.includes(q.id);
+        return `
+          <div data-qid="${q.id}" class="q-card p-3.5 rounded-xl border transition cursor-pointer ${
+            active ? 'bg-indigo-950/80 border-indigo-400' : 'bg-slate-900/90 border-slate-700 hover:border-slate-500'
+          }">
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center gap-2">
+                <h3 class="text-xs sm:text-sm font-extrabold text-white">${q.title}</h3>
+                ${done ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/20 text-emerald-300">완료</span>' : ''}
+              </div>
+              <span class="text-xs font-extrabold text-amber-300">+${q.rewardGold} G</span>
+            </div>
+            <div class="text-[11px] text-indigo-300 font-semibold mt-0.5">의뢰인: ${q.client}</div>
+            <p class="text-xs text-slate-300 mt-1">${q.desc}</p>
+            <div class="flex flex-wrap gap-1.5 mt-2 text-[10px]">
+              <span class="px-2 py-0.5 rounded bg-slate-800 text-amber-300">예산 $${q.maxBudget} 이하</span>
+              <span class="px-2 py-0.5 rounded bg-slate-800 text-cyan-300">게이밍 ${q.minGaming}+</span>
+              <span class="px-2 py-0.5 rounded bg-slate-800 text-purple-300">작업 ${q.minWork}+</span>
+              <span class="px-2 py-0.5 rounded bg-slate-800 text-emerald-300">최적화 ${q.minOpt}%+</span>
+              ${q.reqRamType ? `<span class="px-2 py-0.5 rounded bg-rose-950 text-rose-300 border border-rose-500/40">${q.reqRamType} 규격 필수</span>` : ''}
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      document.querySelectorAll('.q-card').forEach(c => {
+        c.addEventListener('click', () => {
+          state.activeQuestId = c.dataset.qid;
+          const q = QUESTS_DB.find(x => x.id === state.activeQuestId);
+          document.getElementById('headerQuestTitle').textContent = q.title;
+          document.getElementById('questModal').classList.add('hidden');
+          recalculateDiagnostics();
+          showToast(`📋 [${q.title}] 의뢰를 선택했습니다.`, 'info');
+        });
+      });
+    }
+
+    function showToast(msg, type = 'info') {
+      const container = document.getElementById('toastContainer');
+      const div = document.createElement('div');
+      const styles = {
+        error: 'bg-rose-950/95 border-rose-500 text-rose-100',
+        success: 'bg-emerald-950/95 border-emerald-500 text-emerald-100',
+        info: 'bg-slate-900/95 border-cyan-400 text-cyan-100'
+      };
+      div.className = `toast-anim px-3.5 py-2 rounded-xl border shadow-2xl text-xs font-bold text-center ${styles[type] || styles.info}`;
+      div.textContent = msg;
+      container.innerHTML = '';
+      container.appendChild(div);
+      setTimeout(() => { if (div.parentNode) div.remove(); }, 3400);
+    }
+
+    function setCameraPreset(mode) {
+      if (mode === 'default') { camTargetPos = new THREE.Vector3(5.8, 4.6, 7.2); camTargetLookAt = new THREE.Vector3(0, 2.2, 0); }
+      else if (mode === 'board') { camTargetPos = new THREE.Vector3(0.0, 3.3, 3.6); camTargetLookAt = new THREE.Vector3(-0.35, 3.1, -0.75); }
+      else if (mode === 'wiring') { camTargetPos = new THREE.Vector3(1.8, 2.5, 5.2); camTargetLookAt = new THREE.Vector3(-0.2, 2.1, -0.2); }
+      else if (mode === 'fans') { camTargetPos = new THREE.Vector3(4.8, 4.8, 5.8); camTargetLookAt = new THREE.Vector3(0.2, 2.8, 0); }
+    }
+
+    function onWindowResize() {
+      const container = document.getElementById('canvasContainer');
+      if (!container || !renderer || !camera) return;
+      const w = container.clientWidth || window.innerWidth;
+      const h = container.clientHeight || window.innerHeight;
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+      renderer.setSize(w, h);
+      if (composer) composer.setSize(w, h);
+    }
+
+    function animate() {
+      requestAnimationFrame(animate);
+
+      if (state.cinematicActive) {
+        updateCinematicCamera();
+      } else if (camTargetPos && camTargetLookAt) {
+        camera.position.lerp(camTargetPos, 0.08);
+        controls.target.lerp(camTargetLookAt, 0.08);
+        if (camera.position.distanceTo(camTargetPos) < 0.05) {
+          camTargetPos = null;
+          camTargetLookAt = null;
+        }
+      }
+
+      controls.update();
+
+      const fanSpeed = state.isPoweredOn ? 0.34 : 0.04;
+      animatedFans.forEach(f => {
+        if (f.axis === 'x') f.mesh.rotation.x += fanSpeed * f.dirSign;
+        else f.mesh.rotation.y += fanSpeed * f.dirSign;
+      });
+
+      const hue = (performance.now() * 0.0003) % 1;
+      const rgb = new THREE.Color().setHSL(hue, 0.85, 0.55);
+
+      if (state.sleeveTheme === 'rgb') {
+        rgbCableMaterials.forEach(m => { m.emissive.copy(rgb); m.emissiveIntensity = 1.25; });
+      }
+
+      if (state.isPoweredOn) {
+        caseLight.color.copy(rgb);
+        rgbMaterials.forEach(m => {
+          m.emissive.copy(rgb);
+          m.emissiveIntensity = 1.45;
+        });
+        updateAioOledScreen(false);
+      }
+
+      if (composer && state.graphicsQuality !== 'medium') {
+        composer.render();
+      } else {
+        renderer.render(scene, camera);
+      }
+      updateFloating3DLabels();
+    }
+
+    /**
+     * ============================================================================
+     * 11. INITIALIZATION & EVENT BINDINGS
+     * ============================================================================
+     */
+    window.onload = function () {
+      init3D();
+      renderCategoryTabs();
+      renderSubFilters();
+      renderPartsList();
+      renderQuestModal();
+      recalculateDiagnostics();
+
+      // Mode Switcher
+      document.getElementById('modeQuestBtn').addEventListener('click', () => switchGameMode('quest'));
+      document.getElementById('modeFreeBtn').addEventListener('click', () => switchGameMode('free'));
+
+      // Graphics Quality Buttons
+      document.querySelectorAll('.gfx-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          applyGraphicsQuality(btn.dataset.gfx);
+          showToast(`🎨 그래픽 품질이 [${btn.textContent}]으로 변경되었습니다.`, 'info');
+        });
+      });
+
+      // Cable Management Controls
+      document.querySelectorAll('.sleeve-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.sleeveTheme = btn.dataset.sleeve;
+          document.querySelectorAll('.sleeve-btn').forEach(b => {
+            const active = b.dataset.sleeve === state.sleeveTheme;
+            b.className = active
+              ? 'sleeve-btn px-2 py-0.5 rounded-md text-[10px] font-bold bg-cyan-600 text-white border border-cyan-400'
+              : 'sleeve-btn px-2 py-0.5 rounded-md text-[10px] font-bold bg-slate-800 text-slate-300 border border-slate-600';
+          });
+          rebuildAllActiveCables();
+          showToast(`🧶 케이블 슬리빙 테마가 [${btn.textContent}]으로 적용되었습니다.`, 'info');
+        });
+      });
+
+      document.getElementById('toggleTidyRoutingBtn').addEventListener('click', e => {
+        state.tidyRouting = !state.tidyRouting;
+        e.target.textContent = `📐 90도 트레이 직각 정리: ${state.tidyRouting ? 'ON' : 'OFF'}`;
+        e.target.className = state.tidyRouting
+          ? 'flex-1 py-1.5 px-2 rounded-lg bg-indigo-600 text-white border border-indigo-400 text-[10px] font-extrabold transition'
+          : 'flex-1 py-1.5 px-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-600 text-[10px] font-extrabold transition';
+        document.getElementById('cableTidyBonusBadge').textContent = state.tidyRouting ? '90도 직각 정리 (+4%)' : '기본 곡선 배선';
+        rebuildAllActiveCables();
+        recalculateDiagnostics();
+        showToast(state.tidyRouting ? '📐 케이블이 메인보드 후면 그로밋을 따라 90도 직각 정렬되었습니다! (+4% 최적화)' : '기본 곡선 배선으로 전환되었습니다.', 'success');
+      });
+
+      document.getElementById('toggleCableCombsBtn').addEventListener('click', e => {
+        state.cableCombs = !state.cableCombs;
+        e.target.textContent = `✨ 케이블 빗(Comb): ${state.cableCombs ? 'ON' : 'OFF'}`;
+        e.target.className = state.cableCombs
+          ? 'flex-1 py-1.5 px-2 rounded-lg bg-cyan-600 text-white border border-cyan-400 text-[10px] font-extrabold transition'
+          : 'flex-1 py-1.5 px-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-600 text-[10px] font-extrabold transition';
+        rebuildAllActiveCables();
+        recalculateDiagnostics();
+        showToast(state.cableCombs ? '✨ 아크릴 케이블 빗(Cable Comb)이 장착되어 선 간격이 균일하게 고정되었습니다! (+2% 최적화)' : '케이블 빗이 제거되었습니다.', 'success');
+      });
+
+      // Cinematic View Controls
+      document.getElementById('startCinematicBtn').addEventListener('click', startCinematicShowcase);
+      document.getElementById('exitCinematicBtn').addEventListener('click', stopCinematicShowcase);
+      document.getElementById('launchCinematicFromResultBtn').addEventListener('click', () => {
+        document.getElementById('resultModal').classList.add('hidden');
+        startCinematicShowcase();
+      });
+
+      document.getElementById('partSearchInput').addEventListener('input', e => {
+        state.searchQuery = e.target.value;
+        renderPartsList();
+      });
+
+      document.getElementById('cancelSelectionBtn').addEventListener('click', () => {
+        state.selectedPartId = null;
+        state.pendingCableStartPort = null;
+        renderPartsList();
+        rebuildContextHitboxes();
+      });
+
+      const intakeBtn = document.getElementById('dirIntakeBtn');
+      const exhaustBtn = document.getElementById('dirExhaustBtn');
+      intakeBtn.addEventListener('click', () => {
+        state.fanDirection = 'intake';
+        intakeBtn.className = 'px-2.5 py-1 rounded-lg text-[11px] font-extrabold bg-cyan-600 text-white border border-cyan-400 transition';
+        exhaustBtn.className = 'px-2.5 py-1 rounded-lg text-[11px] font-bold bg-slate-800 text-slate-300 border border-slate-600 transition';
+        rebuildContextHitboxes();
+      });
+      exhaustBtn.addEventListener('click', () => {
+        state.fanDirection = 'exhaust';
+        exhaustBtn.className = 'px-2.5 py-1 rounded-lg text-[11px] font-extrabold bg-orange-600 text-white border border-orange-400 transition';
+        intakeBtn.className = 'px-2.5 py-1 rounded-lg text-[11px] font-bold bg-slate-800 text-slate-300 border border-slate-600 transition';
+        rebuildContextHitboxes();
+      });
+
+      document.getElementById('toggleCaseGhostBtn').addEventListener('click', e => {
+        state.caseGhostMode = !state.caseGhostMode;
+        e.target.textContent = `👁️ 케이스 투시: ${state.caseGhostMode ? 'ON' : 'OFF'}`;
+        caseSolidMaterials.forEach(m => { m.opacity = state.caseGhostMode ? 0.2 : 1.0; });
+        caseGlassMaterials.forEach(m => { m.opacity = state.caseGhostMode ? 0.06 : 0.22; });
+      });
+
+      document.querySelectorAll('.cam-preset-btn').forEach(b => {
+        b.addEventListener('click', () => setCameraPreset(b.dataset.cam));
+      });
+
+      document.getElementById('togglePowerBtn').addEventListener('click', () => {
+        if (state.isPoweredOn) setSystemPower(false);
+        else runBootAndBenchmark();
+      });
+
+      document.getElementById('resetAllBtn').addEventListener('click', () => {
+        setSystemPower(false);
+        ['motherboard', 'cpu', 'gpu', 'storage', 'cooler', 'psu', 'case'].forEach(k => {
+          if (installedMeshes[k]) scene.remove(installedMeshes[k]);
+          delete installedMeshes[k];
+          state.installed[k] = null;
+        });
+        for (let i = 0; i < 4; i++) {
+          if (installedMeshes.ramSlots[i]) scene.remove(installedMeshes.ramSlots[i]);
+          installedMeshes.ramSlots[i] = null;
+          state.installed.ramSlots[i] = null;
+        }
+        Object.keys(installedMeshes.fans).forEach(fk => {
+          scene.remove(installedMeshes.fans[fk]);
+          delete installedMeshes.fans[fk];
+        });
+        state.installed.fans = {};
+        Object.keys(state.cables).forEach(ck => removeCableMesh(ck));
+        animatedFans = [];
+        rgbMaterials = [];
+        rgbCableMaterials = [];
+        state.selectedPartId = null;
+        document.getElementById('toggleCaseGhostBtn').classList.add('hidden');
+        document.getElementById('stageBadge').textContent = '1단계: 오픈 테스트 벤치 조립 중';
+        recalculateDiagnostics();
+        renderPartsList();
+        rebuildContextHitboxes();
+        showToast('🔄 오픈 벤치 및 모든 부품이 초기화되었습니다.', 'info');
+      });
+
+      document.getElementById('openQuestModalBtn').addEventListener('click', () => {
+        renderQuestModal();
+        document.getElementById('questModal').classList.remove('hidden');
+      });
+      document.getElementById('closeQuestModalBtn').addEventListener('click', () => {
+        document.getElementById('questModal').classList.add('hidden');
+      });
+      document.getElementById('closeResultModalBtn').addEventListener('click', () => {
+        document.getElementById('resultModal').classList.add('hidden');
+      });
+      document.getElementById('nextQuestBtn').addEventListener('click', () => {
+        document.getElementById('resultModal').classList.add('hidden');
+        renderQuestModal();
+        document.getElementById('questModal').classList.remove('hidden');
+      });
+
+      document.getElementById('mobileDiagBtn').addEventListener('click', () => {
+        const d = state.diagnostics;
+        const q = QUESTS_DB.find(x => x.id === state.activeQuestId) || QUESTS_DB[0];
+        document.getElementById('mobileDiagContent').innerHTML = `
+          <div class="p-3 rounded-xl bg-slate-900 border border-slate-700 space-y-1">
+            <div class="flex justify-between"><span>호환률:</span><b class="text-emerald-400">${d.compatRate}%</b></div>
+            <div class="flex justify-between"><span>최적화율:</span><b class="text-indigo-400">${d.optRate}%</b></div>
+            <div class="flex justify-between"><span>견적 / 예산:</span><b>$${d.totalPrice} ${state.gameMode === 'free' ? '(무제한)' : '/ $' + q.maxBudget}</b></div>
+            <div class="flex justify-between"><span>소비전력 / 파워:</span><b>${d.estWattage}W / ${d.psuCap}W</b></div>
+            <div class="flex justify-between"><span>팬 풍압:</span><b>흡기 ${d.intakeCount} / 배기 ${d.exhaustCount}</b></div>
+          </div>
+        `;
+        document.getElementById('mobileDiagModal').classList.remove('hidden');
+      });
+      document.getElementById('closeMobileDiagBtn').addEventListener('click', () => {
+        document.getElementById('mobileDiagModal').classList.add('hidden');
+      });
+
+      animate();
+    };
+  </script>
+</body>
+</html>
